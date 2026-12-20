@@ -16,8 +16,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class BackupData(
-    val version: Int = 1,
-    val appVersion: String = "1.0.3",
+    val version: Int = 2,
+    val appVersion: String = "1.1.0",
     val recipes: List<BackupRecipe> = emptyList(),
     val settings: BackupSettings = BackupSettings()
 )
@@ -28,6 +28,12 @@ data class BackupRecipe(
     val coffeeWeight: Float,
     val waterRatio: String,
     val temperature: Int,
+    // v1.1.0 新增字段：可空以兼容旧版备份 JSON（Gson 对缺失字段回填 null）
+    val equipment: String? = null,
+    val grindSize: String? = null,
+    val beanSuggestion: String? = null,
+    val roastLevel: String? = null,
+    val flavorTags: String? = null,
     val steps: List<BackupRecipeStep>
 )
 
@@ -38,6 +44,7 @@ data class BackupRecipeStep(
     val targetWater: Int,
     val waterRatio: Float,
     val durationRatio: Float = 0f,
+    val temperature: Int = 0,
     val instruction: String
 )
 
@@ -74,6 +81,11 @@ class RecipeBackupManager @Inject constructor(
                         coffeeWeight = recipe.coffeeWeight,
                         waterRatio = recipe.waterRatio,
                         temperature = recipe.temperature,
+                        equipment = recipe.equipment,
+                        grindSize = recipe.grindSize,
+                        beanSuggestion = recipe.beanSuggestion,
+                        roastLevel = recipe.roastLevel,
+                        flavorTags = recipe.flavorTags,
                         steps = steps.map { step ->
                             BackupRecipeStep(
                                 sequence = step.sequence,
@@ -82,6 +94,7 @@ class RecipeBackupManager @Inject constructor(
                                 targetWater = step.targetWater,
                                 waterRatio = step.waterRatio,
                                 durationRatio = step.durationRatio,
+                                temperature = step.temperature,
                                 instruction = step.instruction
                             )
                         }
@@ -120,6 +133,7 @@ class RecipeBackupManager @Inject constructor(
                             sequence = step.sequence,
                             phase = step.phase,
                             duration = step.duration,
+                            temperature = step.temperature,
                             targetWater = step.targetWater,
                             waterRatio = step.waterRatio,
                             durationRatio = step.durationRatio,
@@ -162,6 +176,11 @@ class RecipeBackupManager @Inject constructor(
                 coffeeWeight = backup.coffeeWeight,
                 waterRatio = backup.waterRatio,
                 temperature = backup.temperature,
+                equipment = backup.equipment.orEmpty(),
+                grindSize = backup.grindSize.orEmpty(),
+                beanSuggestion = backup.beanSuggestion.orEmpty(),
+                roastLevel = backup.roastLevel.orEmpty(),
+                flavorTags = backup.flavorTags.orEmpty(),
                 isDefault = false
             )
         )

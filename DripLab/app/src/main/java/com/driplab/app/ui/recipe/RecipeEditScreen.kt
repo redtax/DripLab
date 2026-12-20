@@ -242,7 +242,7 @@ private fun BasicInfoSection(state: RecipeEditState, viewModel: RecipeEditViewMo
                     expanded = methodExpanded,
                     onDismissRequest = { methodExpanded = false }
                 ) {
-                    listOf(BrewMethod.POUR_OVER, BrewMethod.IMMERSION, BrewMethod.ESPRESSO, BrewMethod.AERO_PRESS).forEach { method ->
+                    BrewMethod.entries.forEach { method ->
                         DropdownMenuItem(
                             text = { Text(methodLabel(method)) },
                             onClick = {
@@ -282,6 +282,51 @@ private fun BasicInfoSection(state: RecipeEditState, viewModel: RecipeEditViewMo
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.recipe.equipment,
+                onValueChange = { viewModel.updateEquipment(it) },
+                label = { Text("器具（可选）") },
+                placeholder = { Text("如 V60 02 / Origami / 蛋糕滤杯") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.recipe.grindSize,
+                onValueChange = { viewModel.updateGrindSize(it) },
+                label = { Text("研磨度建议（可选）") },
+                placeholder = { Text("如 中细（白砂糖粗细 / C40 #22-24）") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.recipe.beanSuggestion,
+                onValueChange = { viewModel.updateBeanSuggestion(it) },
+                label = { Text("建议用豆（可选）") },
+                placeholder = { Text("如 埃塞俄比亚 耶加雪菲 水洗") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.recipe.roastLevel,
+                onValueChange = { viewModel.updateRoastLevel(it) },
+                label = { Text("烘焙度（可选）") },
+                placeholder = { Text("如 浅烘 / 中烘 / 深烘") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.recipe.flavorTags,
+                onValueChange = { viewModel.updateFlavorTags(it) },
+                label = { Text("风味标签（可选）") },
+                placeholder = { Text("如 柑橘、花香、红茶") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
             )
         }
     }
@@ -377,7 +422,7 @@ private fun StepsSection(state: RecipeEditState, viewModel: RecipeEditViewModel)
                                 expanded = phaseExpanded,
                                 onDismissRequest = { phaseExpanded = false }
                             ) {
-                                listOf(BrewPhase.BLOOM, BrewPhase.POUR, BrewPhase.WAIT).forEach { phase ->
+                                listOf(BrewPhase.BLOOM, BrewPhase.POUR, BrewPhase.WAIT, BrewPhase.STEEP, BrewPhase.PRESS).forEach { phase ->
                                     DropdownMenuItem(
                                         text = { Text(phaseLabel(phase)) },
                                         onClick = {
@@ -411,6 +456,16 @@ private fun StepsSection(state: RecipeEditState, viewModel: RecipeEditViewModel)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
+                            value = if (step.temperature > 0) step.temperature.toString() else "",
+                            onValueChange = { v -> viewModel.updateStep(index, step.copy(temperature = v.toIntOrNull() ?: 0)) },
+                            label = { Text("本段水温(°C，可选)") },
+                            placeholder = { Text("留空沿用配方水温") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
                             value = step.instruction,
                             onValueChange = { v -> viewModel.updateStep(index, step.copy(instruction = v)) },
                             label = { Text("语音指令") },
@@ -439,5 +494,7 @@ private fun phaseLabel(phase: BrewPhase): String = when (phase) {
     BrewPhase.BLOOM -> "闷蒸"
     BrewPhase.POUR -> "注水"
     BrewPhase.WAIT -> "滴滤"
+    BrewPhase.STEEP -> "浸泡"
+    BrewPhase.PRESS -> "压滤"
     else -> phase.name
 }

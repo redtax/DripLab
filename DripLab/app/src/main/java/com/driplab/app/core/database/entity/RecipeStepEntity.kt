@@ -24,6 +24,7 @@ data class RecipeStepEntity(
     val sequence: Int,
     val phase: String,
     val duration: Int,
+    val temperature: Int = 0,
     val targetWater: Int = 0,
     val waterRatio: Float = 0f,
     val durationRatio: Float = 0f,

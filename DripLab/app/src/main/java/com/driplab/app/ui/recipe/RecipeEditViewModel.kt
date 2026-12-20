@@ -101,6 +101,26 @@ class RecipeEditViewModel @Inject constructor(
         )
     }
 
+    fun updateEquipment(value: String) {
+        _state.value = _state.value.copy(recipe = _state.value.recipe.copy(equipment = value))
+    }
+
+    fun updateGrindSize(value: String) {
+        _state.value = _state.value.copy(recipe = _state.value.recipe.copy(grindSize = value))
+    }
+
+    fun updateBeanSuggestion(value: String) {
+        _state.value = _state.value.copy(recipe = _state.value.recipe.copy(beanSuggestion = value))
+    }
+
+    fun updateRoastLevel(value: String) {
+        _state.value = _state.value.copy(recipe = _state.value.recipe.copy(roastLevel = value))
+    }
+
+    fun updateFlavorTags(value: String) {
+        _state.value = _state.value.copy(recipe = _state.value.recipe.copy(flavorTags = value))
+    }
+
     fun updateStep(index: Int, step: RecipeStep) {
         val steps = _state.value.recipe.steps.toMutableList()
         if (index in steps.indices) {
@@ -188,6 +208,7 @@ class RecipeEditViewModel @Inject constructor(
                     sequence = step.sequence,
                     phase = step.phase,
                     duration = step.duration,
+                    temperature = step.temperature,
                     targetWater = step.targetWater,
                     waterRatio = step.waterRatio,
                     durationRatio = step.durationRatio,

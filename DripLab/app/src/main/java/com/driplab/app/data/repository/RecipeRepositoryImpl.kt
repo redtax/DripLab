@@ -55,6 +55,7 @@ class RecipeRepositoryImpl @Inject constructor(
                 sequence = step.sequence,
                 phase = step.phase.name,
                 duration = step.duration,
+                temperature = step.temperature,
                 targetWater = step.targetWater,
                 waterRatio = waterR,
                 durationRatio = durR,
@@ -103,6 +104,11 @@ class RecipeRepositoryImpl @Inject constructor(
             coffeeWeight = recipe.coffeeWeight,
             waterRatio = recipe.waterRatio,
             temperature = recipe.temperature,
+            equipment = recipe.equipment,
+            grindSize = recipe.grindSize,
+            beanSuggestion = recipe.beanSuggestion,
+            roastLevel = recipe.roastLevel,
+            flavorTags = recipe.flavorTags,
             isDefault = recipe.isDefault,
             steps = steps.sortedBy { it.sequence }.map { it.toDomain() }
         )
@@ -115,6 +121,7 @@ class RecipeRepositoryImpl @Inject constructor(
             sequence = sequence,
             phase = BrewPhase.valueOf(phase),
             duration = duration,
+            temperature = temperature,
             targetWater = targetWater,
             waterRatio = waterRatio,
             durationRatio = durationRatio,
@@ -130,6 +137,11 @@ class RecipeRepositoryImpl @Inject constructor(
             coffeeWeight = coffeeWeight,
             waterRatio = waterRatio,
             temperature = temperature,
+            equipment = equipment,
+            grindSize = grindSize,
+            beanSuggestion = beanSuggestion,
+            roastLevel = roastLevel,
+            flavorTags = flavorTags,
             isDefault = isDefault
         )
     }

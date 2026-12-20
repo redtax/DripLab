@@ -19,6 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.CoffeeMaker
+import androidx.compose.material.icons.filled.EmojiFoodBeverage
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WaterDrop
@@ -41,18 +43,20 @@ import androidx.compose.ui.unit.sp
 import com.driplab.app.domain.model.BrewMethod
 
 data class MethodCard(
-    val method: BrewMethod,
+    val label: String,
     val isAvailable: Boolean,
     val icon: ImageVector
 )
 
 private val methodCards = listOf(
-    MethodCard(BrewMethod.POUR_OVER, true, Icons.Default.WaterDrop),
-    MethodCard(BrewMethod.FRENCH_PRESS, false, Icons.Default.CoffeeMaker),
-    MethodCard(BrewMethod.AERO_PRESS, false, Icons.Default.Coffee),
-    MethodCard(BrewMethod.MOKA_POT, false, Icons.Default.Star),
-    MethodCard(BrewMethod.COLD_BREW, false, Icons.Default.AcUnit),
-    MethodCard(BrewMethod.SIPHON, false, Icons.Default.Science)
+    MethodCard(BrewMethod.POUR_OVER.displayName, true, Icons.Default.WaterDrop),
+    MethodCard(BrewMethod.FRENCH_PRESS.displayName, false, Icons.Default.CoffeeMaker),
+    MethodCard(BrewMethod.AERO_PRESS.displayName, false, Icons.Default.Coffee),
+    MethodCard(BrewMethod.MOKA_POT.displayName, false, Icons.Default.Star),
+    MethodCard(BrewMethod.COLD_BREW.displayName, false, Icons.Default.AcUnit),
+    MethodCard(BrewMethod.SIPHON.displayName, false, Icons.Default.Science),
+    MethodCard(BrewMethod.ESPRESSO.displayName, false, Icons.Default.LocalCafe),
+    MethodCard("越南滴滤", false, Icons.Default.EmojiFoodBeverage)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -121,7 +125,7 @@ private fun MethodCardItem(
             ) {
                 Icon(
                     imageVector = card.icon,
-                    contentDescription = card.method.displayName,
+                    contentDescription = card.label,
                     modifier = Modifier.size(40.dp),
                     tint = if (card.isAvailable) {
                         MaterialTheme.colorScheme.primary
@@ -133,7 +137,7 @@ private fun MethodCardItem(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = card.method.displayName,
+                    text = card.label,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (card.isAvailable) {

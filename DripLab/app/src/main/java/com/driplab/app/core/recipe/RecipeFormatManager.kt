@@ -12,6 +12,7 @@ data class ParsedRecipeStep(
     val sequence: Int,
     val phase: BrewPhase,
     val duration: Int,
+    val temperature: Int = 0,
     val targetWater: Int,
     val waterRatio: Float,
     val durationRatio: Float,
@@ -39,13 +40,18 @@ class RecipeFormatManager @Inject constructor() {
         sb.appendLine("咖啡粉量: ${df.format(recipe.coffeeWeight)}g")
         sb.appendLine("粉水比: ${recipe.waterRatio}")
         sb.appendLine("水温: ${recipe.temperature}°C")
+        if (recipe.equipment.isNotBlank()) sb.appendLine("器具: ${recipe.equipment}")
+        if (recipe.grindSize.isNotBlank()) sb.appendLine("研磨度: ${recipe.grindSize}")
+        if (recipe.beanSuggestion.isNotBlank()) sb.appendLine("建议用豆: ${recipe.beanSuggestion}")
+        if (recipe.roastLevel.isNotBlank()) sb.appendLine("烘焙度: ${recipe.roastLevel}")
+        if (recipe.flavorTags.isNotBlank()) sb.appendLine("风味: ${recipe.flavorTags}")
 
         val ratioNum = recipe.waterRatio.replace("1:", "").toFloatOrNull() ?: 15f
         val totalWater = (recipe.coffeeWeight * ratioNum).toInt()
         sb.appendLine("总注水量: ${totalWater}ml")
 
         val totalDuration = steps.sumOf { it.duration }
-        sb.appendLine("总时长: ${totalDuration}秒")
+        sb.appendLine("总时长: ${formatFriendlyDuration(totalDuration)}")
 
         val stepRatios = calculateWaterRatios(steps, totalWater)
         val ratioSum = stepRatios.sumOf { it.toDouble() }.toFloat()
@@ -59,7 +65,8 @@ class RecipeFormatManager @Inject constructor() {
         steps.forEachIndexed { index, step ->
             val wRatio = stepRatios.getOrElse(index) { 0f }
             val dRatio = durationRatios.getOrElse(index) { 0f }
-            sb.appendLine("[${step.sequence}] ${phaseLabel(step.phase)} | ${step.duration}秒 | ${step.targetWater}ml | 水${df.format(wRatio)}% | 时${df.format(dRatio)}% | ${step.instruction}")
+            val tempSegment = if (step.temperature > 0) " | ${step.temperature}°C" else ""
+            sb.appendLine("[${step.sequence}] ${phaseLabel(step.phase)} | ${formatFriendlyDuration(step.duration)} | ${step.targetWater}ml | 水${df.format(wRatio)}% | 时${df.format(dRatio)}%$tempSegment | ${step.instruction}")
         }
 
         return sb.toString()
@@ -100,6 +107,10 @@ class RecipeFormatManager @Inject constructor() {
             "IMMERSION" -> BrewMethod.IMMERSION
             "ESPRESSO" -> BrewMethod.ESPRESSO
             "AERO_PRESS" -> BrewMethod.AERO_PRESS
+            "FRENCH_PRESS" -> BrewMethod.FRENCH_PRESS
+            "MOKA_POT" -> BrewMethod.MOKA_POT
+            "COLD_BREW" -> BrewMethod.COLD_BREW
+            "SIPHON" -> BrewMethod.SIPHON
             else -> {
                 errors.add("不支持的冲煮方式: $methodStr")
                 BrewMethod.POUR_OVER
@@ -109,7 +120,7 @@ class RecipeFormatManager @Inject constructor() {
         val coffeeWeight = coffeeWeightStr?.replace("g", "")?.toFloatOrNull() ?: 0f
         val temperature = temperatureStr?.replace("°C", "")?.replace("℃", "")?.toIntOrNull() ?: 0
         val totalWater = totalWaterStr?.replace("ml", "")?.toIntOrNull() ?: 0
-        val totalDuration = totalDurationStr?.replace("秒", "")?.toIntOrNull() ?: 0
+        val totalDuration = parseDurationText(totalDurationStr.orEmpty()) ?: 0
 
         if (coffeeWeight <= 0f) errors.add("咖啡粉量无效")
         if (waterRatioStr.isNullOrBlank() || !waterRatioStr.matches(Regex("1:\\d+(\\.\\d+)?"))) errors.add("粉水比格式无效，应为1:xx")
@@ -122,19 +133,29 @@ class RecipeFormatManager @Inject constructor() {
         }
 
         val parsedSteps = mutableListOf<ParsedRecipeStep>()
-        val newFormatPattern = Regex("""\[(\d+)]\s*(.+?)\s*\|\s*(\d+)秒\s*\|\s*(\d+)ml\s*\|\s*水([\d.]+)%\s*\|\s*时([\d.]+)%\s*\|\s*(.+)""")
-        val oldFormatPattern = Regex("""\[(\d+)]\s*(.+?)\s*\|\s*(\d+)秒\s*\|\s*(\d+)ml\s*\|\s*([\d.]+)%\s*\|\s*(.+)""")
+        val newFormatPattern = Regex("""\[(\d+)]\s*(.+?)\s*\|\s*(.+?)\s*\|\s*(\d+)ml\s*\|\s*水([\d.]+)%\s*\|\s*时([\d.]+)%\s*(?:\|\s*(\d+)°C\s*)?\|\s*(.+)""")
+        val oldFormatPattern = Regex("""\[(\d+)]\s*(.+?)\s*\|\s*(.+?)\s*\|\s*(\d+)ml\s*\|\s*([\d.]+)%\s*\|\s*(.+)""")
 
         for ((idx, line) in stepLines.withIndex()) {
             val newMatch = newFormatPattern.matchEntire(line)
             if (newMatch != null) {
-                val (seqStr, phaseStr, durationStr, waterStr, ratioStr, durRatioStr, instruction) = newMatch.destructured
-                parseStepLine(idx, seqStr, phaseStr, durationStr, waterStr, ratioStr, durRatioStr, instruction, totalWater, totalDuration, errors, parsedSteps)
+                val (seqStr, phaseStr, durationStr, waterStr, ratioStr, durRatioStr, tempStr, instruction) = newMatch.destructured
+                val duration = parseDurationText(durationStr)
+                if (duration == null) {
+                    errors.add("第${idx + 1}步时长格式无效: $durationStr")
+                } else {
+                    parseStepLine(idx, seqStr, phaseStr, duration, waterStr, ratioStr, durRatioStr, tempStr, instruction, totalWater, totalDuration, errors, parsedSteps)
+                }
             } else {
                 val oldMatch = oldFormatPattern.matchEntire(line)
                 if (oldMatch != null) {
                     val (seqStr, phaseStr, durationStr, waterStr, ratioStr, instruction) = oldMatch.destructured
-                    parseStepLine(idx, seqStr, phaseStr, durationStr, waterStr, ratioStr, null, instruction, totalWater, totalDuration, errors, parsedSteps)
+                    val duration = parseDurationText(durationStr)
+                    if (duration == null) {
+                        errors.add("第${idx + 1}步时长格式无效: $durationStr")
+                    } else {
+                        parseStepLine(idx, seqStr, phaseStr, duration, waterStr, ratioStr, null, null, instruction, totalWater, totalDuration, errors, parsedSteps)
+                    }
                 } else {
                     errors.add("第${idx + 1}步格式错误: $line")
                 }
@@ -164,6 +185,11 @@ class RecipeFormatManager @Inject constructor() {
             coffeeWeight = coffeeWeight,
             waterRatio = waterRatioStr ?: "1:15",
             temperature = temperature,
+            equipment = extractValue(headerLines, "器具").orEmpty(),
+            grindSize = extractValue(headerLines, "研磨度").orEmpty(),
+            beanSuggestion = extractValue(headerLines, "建议用豆").orEmpty(),
+            roastLevel = extractValue(headerLines, "烘焙度").orEmpty(),
+            flavorTags = extractValue(headerLines, "风味").orEmpty(),
             isDefault = false
         )
 
@@ -174,10 +200,11 @@ class RecipeFormatManager @Inject constructor() {
         idx: Int,
         seqStr: String,
         phaseStr: String,
-        durationStr: String,
+        duration: Int,
         waterStr: String,
         ratioStr: String,
         durRatioStr: String?,
+        tempStr: String?,
         instruction: String,
         totalWater: Int,
         totalDuration: Int,
@@ -188,13 +215,15 @@ class RecipeFormatManager @Inject constructor() {
             "闷蒸" -> BrewPhase.BLOOM
             "注水" -> BrewPhase.POUR
             "等待", "滴滤" -> BrewPhase.WAIT
+            "浸泡" -> BrewPhase.STEEP
+            "压滤" -> BrewPhase.PRESS
             else -> {
                 errors.add("第${idx + 1}步阶段类型无效: $phaseStr")
                 BrewPhase.POUR
             }
         }
         val seq = seqStr.toIntOrNull() ?: 0
-        val duration = durationStr.toIntOrNull() ?: 0
+        val temperature = tempStr?.toIntOrNull() ?: 0
         val targetWater = waterStr.toIntOrNull() ?: 0
         val waterRatio = ratioStr.toFloatOrNull() ?: 0f
 
@@ -223,6 +252,7 @@ class RecipeFormatManager @Inject constructor() {
                 sequence = seq,
                 phase = phase,
                 duration = duration,
+                temperature = temperature,
                 targetWater = targetWater,
                 waterRatio = waterRatio,
                 durationRatio = durationRatio,
@@ -235,6 +265,8 @@ class RecipeFormatManager @Inject constructor() {
         BrewPhase.BLOOM -> "闷蒸"
         BrewPhase.POUR -> "注水"
         BrewPhase.WAIT -> "等待"
+        BrewPhase.STEEP -> "浸泡"
+        BrewPhase.PRESS -> "压滤"
         else -> phase.name
     }
 
@@ -278,6 +310,7 @@ class RecipeFormatManager @Inject constructor() {
                 sequence = parsed.sequence,
                 phase = parsed.phase,
                 duration = newDuration.coerceAtLeast(1),
+                temperature = parsed.temperature,
                 targetWater = newWater.coerceAtLeast(1),
                 waterRatio = parsed.waterRatio,
                 durationRatio = parsed.durationRatio,
@@ -293,5 +326,48 @@ class RecipeFormatManager @Inject constructor() {
             }
         }
         return null
+    }
+
+    companion object {
+        /**
+         * 秒 → 友好时间文本：45 → "45秒"，105 → "1分45秒"，43200 → "12小时"
+         * 仅用于展示与导出，存储仍为秒
+         */
+        fun formatFriendlyDuration(totalSeconds: Int): String {
+            if (totalSeconds <= 0) return "0秒"
+            val hours = totalSeconds / 3600
+            val minutes = (totalSeconds % 3600) / 60
+            val seconds = totalSeconds % 60
+            val sb = StringBuilder()
+            if (hours > 0) sb.append("${hours}小时")
+            if (minutes > 0) sb.append("${minutes}分")
+            if (seconds > 0 || sb.isEmpty()) sb.append("${seconds}秒")
+            return sb.toString()
+        }
+
+        /**
+         * 友好时间文本 → 秒：支持 "1分45秒"、"1m45s"、"105秒"、"105"、"12小时"
+         */
+        fun parseDurationText(raw: String): Int? {
+            val s = raw.trim()
+            if (s.isEmpty()) return null
+            s.toIntOrNull()?.let { return it }
+            val pattern = Regex("""(\d+)\s*(小时|时|h|分钟|分|m|秒|s)""")
+            var total = 0
+            var matched = false
+            for (m in pattern.findAll(s)) {
+                matched = true
+                val n = m.groupValues[1].toIntOrNull() ?: return null
+                total += when (m.groupValues[2].lowercase()) {
+                    "小时", "时", "h" -> n * 3600
+                    "分钟", "分", "m" -> n * 60
+                    else -> n
+                }
+            }
+            if (!matched) return null
+            val leftover = s.replace(pattern, "").trim()
+            if (leftover.isNotEmpty()) return null
+            return total
+        }
     }
 }

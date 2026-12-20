@@ -250,13 +250,13 @@ private fun BrewingTimerSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CircularClock(
-                    value = formatElapsedTime(bs.elapsedSeconds),
+                    value = if (bs.elapsedSeconds > 0) formatFriendlyTime(bs.elapsedSeconds) else "0秒",
                     label = "总用时",
                     isActive = isActive,
                     accentColor = MaterialTheme.colorScheme.onSurface
                 )
                 CircularClock(
-                    value = if (isActive) formatElapsedTime(bs.stepRemainingSeconds) else "--:--",
+                    value = if (isActive) formatFriendlyTime(bs.stepRemainingSeconds) else "--",
                     label = "本段倒计时",
                     isActive = isActive,
                     accentColor = MaterialTheme.colorScheme.primary
@@ -327,7 +327,7 @@ private fun BrewingTimerSection(
             if (bs.currentPhase == BrewPhase.COMPLETE) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "冲煮完成！总用时: ${formatElapsedTime(bs.elapsedSeconds)}",
+                    text = "冲煮完成！总用时: ${formatFriendlyTime(bs.elapsedSeconds)}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
@@ -370,7 +370,7 @@ private fun CircularClock(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = value,
-                fontSize = 28.sp,
+                fontSize = if (value.length >= 6) 18.sp else 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isActive) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -785,8 +785,9 @@ private fun RecipeSelectorSection(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 recipe.steps.forEach { step ->
+                    val tempSuffix = if (step.temperature > 0) ", ${step.temperature}°C" else ""
                     Text(
-                        text = "${step.sequence}. ${step.instruction} (${step.duration}s, ${step.targetWater}ml)",
+                        text = "${step.sequence}. ${step.instruction} (${formatFriendlyTime(step.duration)}, ${step.targetWater}ml$tempSuffix)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -862,11 +863,8 @@ private fun stepDisplayName(bs: BrewState): String {
     }
 }
 
-private fun formatElapsedTime(totalSeconds: Int): String {
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%02d:%02d".format(minutes, seconds)
-}
+private fun formatFriendlyTime(totalSeconds: Int): String =
+    com.driplab.app.core.recipe.RecipeFormatManager.formatFriendlyDuration(totalSeconds)
 
 @Composable
 private fun AlertModeBanner(alertMode: AlertMode) {

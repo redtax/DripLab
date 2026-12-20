@@ -6,6 +6,7 @@ data class RecipeStep(
     val sequence: Int,
     val phase: BrewPhase,
     val duration: Int,
+    val temperature: Int = 0,
     val targetWater: Int = 0,
     val waterRatio: Float = 0f,
     val durationRatio: Float = 0f,

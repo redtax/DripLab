@@ -40,6 +40,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -64,7 +66,6 @@ import com.driplab.app.domain.model.Recipe
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecipeScreen(
-    method: BrewMethod = BrewMethod.POUR_OVER,
     viewModel: RecipeViewModel = hiltViewModel(),
     onBack: () -> Unit = {},
     onEditRecipe: (Long) -> Unit = {},
@@ -110,7 +111,10 @@ fun RecipeScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("${methodLabel(method)}配方") },
+                title = {
+                    val title = state.selectedMethod?.let { "${methodLabel(it)}配方" } ?: "全部配方"
+                    Text(title)
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -130,40 +134,43 @@ fun RecipeScreen(
             )
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (state.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else if (state.recipes.isEmpty()) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("暂无配方", style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("点击右上角 + 导入配方",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        top = 8.dp, bottom = 88.dp
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            MethodFilterTabs(state = state, onSelect = { viewModel.selectMethod(it) })
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (state.isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = MaterialTheme.colorScheme.primary
                     )
-                ) {
-                    items(state.recipes, key = { it.id }) { recipe ->
-                        RecipeCard(
-                            recipe = recipe,
-                            onClick = { viewModel.selectRecipe(recipe) },
-                            onExport = { viewModel.exportRecipe(recipe) },
-                            onEdit = { viewModel.editRecipe(recipe) },
-                            onDelete = { showDeleteDialog = recipe }
+                } else if (state.recipes.isEmpty()) {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("暂无配方", style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("点击右上角 + 导入配方",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            top = 8.dp, bottom = 88.dp
                         )
+                    ) {
+                        items(state.recipes, key = { it.id }) { recipe ->
+                            RecipeCard(
+                                recipe = recipe,
+                                onClick = { viewModel.selectRecipe(recipe) },
+                                onExport = { viewModel.exportRecipe(recipe) },
+                                onEdit = { viewModel.editRecipe(recipe) },
+                                onDelete = { showDeleteDialog = recipe }
+                            )
+                        }
                     }
                 }
             }
@@ -303,6 +310,45 @@ private fun RecipeCard(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MethodFilterTabs(
+    state: RecipeListState,
+    onSelect: (BrewMethod?) -> Unit
+) {
+    val selectedIndex = state.selectedMethod?.let { recipeMethodTabs.indexOf(it) + 1 } ?: 0
+    ScrollableTabRow(
+        selectedTabIndex = selectedIndex,
+        edgePadding = 12.dp,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Tab(
+            selected = selectedIndex == 0,
+            onClick = { onSelect(null) },
+            text = { Text("全部 (${state.allRecipes.size})", maxLines = 1) }
+        )
+        recipeMethodTabs.forEachIndexed { index, method ->
+            val count = state.allRecipes.count { it.method == method }
+            Tab(
+                selected = selectedIndex == index + 1,
+                onClick = { onSelect(method) },
+                text = { Text("${methodLabel(method)} ($count)", maxLines = 1) }
+            )
+        }
+    }
+}
+
+private val recipeMethodTabs = listOf(
+    BrewMethod.POUR_OVER,
+    BrewMethod.FRENCH_PRESS,
+    BrewMethod.AERO_PRESS,
+    BrewMethod.MOKA_POT,
+    BrewMethod.COLD_BREW,
+    BrewMethod.SIPHON,
+    BrewMethod.IMMERSION,
+    BrewMethod.ESPRESSO
+)
 
 private fun methodLabel(method: BrewMethod): String = when (method) {
     BrewMethod.POUR_OVER -> "手冲"

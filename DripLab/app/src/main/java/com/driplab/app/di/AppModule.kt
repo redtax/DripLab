@@ -33,7 +33,11 @@ object AppModule {
             context,
             DripLabDatabase::class.java,
             "driplab.db"
-        ).addMigrations(DripLabDatabase.MIGRATION_4_5, DripLabDatabase.MIGRATION_5_6).build()
+        ).addMigrations(
+            DripLabDatabase.MIGRATION_4_5,
+            DripLabDatabase.MIGRATION_5_6,
+            DripLabDatabase.MIGRATION_6_7
+        ).build()
         presetInitializer.initialize(db)
         return db
     }
