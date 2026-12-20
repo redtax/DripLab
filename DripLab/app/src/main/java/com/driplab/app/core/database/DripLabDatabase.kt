@@ -16,7 +16,7 @@ import com.driplab.app.core.database.entity.RecipeStepEntity
         RecipeStepEntity::class,
         BrewNoteEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -44,6 +44,12 @@ abstract class DripLabDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE recipes ADD COLUMN roastLevel TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE recipes ADD COLUMN flavorTags TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE recipe_steps ADD COLUMN temperature INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE recipes ADD COLUMN preparation TEXT NOT NULL DEFAULT ''")
             }
         }
     }

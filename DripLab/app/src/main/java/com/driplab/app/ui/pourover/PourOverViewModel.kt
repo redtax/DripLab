@@ -28,6 +28,7 @@ import com.driplab.app.domain.model.Recipe
 import com.driplab.app.domain.model.RecipeStep
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,7 +60,9 @@ data class PourOverUiState(
     val brewStartTime: Long = 0,
     val brewEndTime: Long = 0,
     val noteAutoSaved: Boolean = false,
-    val alertMode: AlertMode = AlertMode.STANDARD
+    val alertMode: AlertMode = AlertMode.STANDARD,
+    val prepPrompt: String = "",
+    val prepToastMessage: String? = null
 )
 
 @HiltViewModel
@@ -534,7 +537,8 @@ class PourOverViewModel @Inject constructor(
             coffeeWeight = recipe.coffeeWeight,
             currentMethod = recipe.method,
             showRecipeDropdown = false,
-            showRecipeConfirmDialog = false
+            showRecipeConfirmDialog = false,
+            prepPrompt = ""
         )
         updateCoffeeWeight(recipe.coffeeWeight)
         selectRatioByLabel(recipe.waterRatio)
@@ -574,6 +578,43 @@ class PourOverViewModel @Inject constructor(
         }
     }
 
+    fun speakPreparation() {
+        val prepText = _uiState.value.selectedRecipe?.preparation?.trim().orEmpty()
+        if (prepText.isEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                prepPrompt = "",
+                prepToastMessage = "当前配方未填写准备提示"
+            )
+            return
+        }
+        _uiState.value = _uiState.value.copy(
+            prepPrompt = prepText,
+            prepToastMessage = null
+        )
+        Log.d(TAG, "TTS prepare: start text='${prepText.take(50)}' ready=$isTtsReady")
+        viewModelScope.launch {
+            if (!isTtsReady) {
+                if (tts == null) initTts()
+                var waited = 0
+                while (!isTtsReady && waited < 2000) {
+                    delay(100)
+                    waited += 100
+                }
+            }
+            if (isTtsReady) {
+                speak(prepText)
+                Log.d(TAG, "TTS prepare: speak queued")
+            } else {
+                Log.w(TAG, "TTS prepare: engine not ready after wait, skipped")
+                _uiState.value = _uiState.value.copy(prepToastMessage = "语音引擎尚未就绪，请稍后重试")
+            }
+        }
+    }
+
+    fun clearPrepToastMessage() {
+        _uiState.value = _uiState.value.copy(prepToastMessage = null)
+    }
+
     fun startBrewing() {
         if (!isTtsReady) {
             initTts()
@@ -586,7 +627,11 @@ class PourOverViewModel @Inject constructor(
             createDefaultRecipe(state)
         }
         val startTime = System.currentTimeMillis()
-        _uiState.value = _uiState.value.copy(brewStartTime = startTime, noteAutoSaved = false)
+        _uiState.value = _uiState.value.copy(
+            brewStartTime = startTime,
+            noteAutoSaved = false,
+            prepPrompt = ""
+        )
         brewTimer.loadRecipe(recipe)
         brewTimer.start()
 

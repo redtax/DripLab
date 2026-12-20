@@ -12,6 +12,7 @@ data class RecipeEntity(
     val coffeeWeight: Float,
     val waterRatio: String,
     val temperature: Int,
+    val preparation: String = "",
     val equipment: String = "",
     val grindSize: String = "",
     val beanSuggestion: String = "",

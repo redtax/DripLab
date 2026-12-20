@@ -101,6 +101,10 @@ class RecipeEditViewModel @Inject constructor(
         )
     }
 
+    fun updatePreparation(value: String) {
+        _state.value = _state.value.copy(recipe = _state.value.recipe.copy(preparation = value))
+    }
+
     fun updateEquipment(value: String) {
         _state.value = _state.value.copy(recipe = _state.value.recipe.copy(equipment = value))
     }

@@ -40,6 +40,7 @@ class RecipeFormatManager @Inject constructor() {
         sb.appendLine("咖啡粉量: ${df.format(recipe.coffeeWeight)}g")
         sb.appendLine("粉水比: ${recipe.waterRatio}")
         sb.appendLine("水温: ${recipe.temperature}°C")
+        if (recipe.preparation.isNotBlank()) sb.appendLine("准备阶段: ${recipe.preparation}")
         if (recipe.equipment.isNotBlank()) sb.appendLine("器具: ${recipe.equipment}")
         if (recipe.grindSize.isNotBlank()) sb.appendLine("研磨度: ${recipe.grindSize}")
         if (recipe.beanSuggestion.isNotBlank()) sb.appendLine("建议用豆: ${recipe.beanSuggestion}")
@@ -185,6 +186,7 @@ class RecipeFormatManager @Inject constructor() {
             coffeeWeight = coffeeWeight,
             waterRatio = waterRatioStr ?: "1:15",
             temperature = temperature,
+            preparation = extractValue(headerLines, "准备阶段").orEmpty(),
             equipment = extractValue(headerLines, "器具").orEmpty(),
             grindSize = extractValue(headerLines, "研磨度").orEmpty(),
             beanSuggestion = extractValue(headerLines, "建议用豆").orEmpty(),

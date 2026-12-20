@@ -16,8 +16,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class BackupData(
-    val version: Int = 2,
-    val appVersion: String = "1.1.0",
+    val version: Int = 3,
+    val appVersion: String = "1.1.01",
     val recipes: List<BackupRecipe> = emptyList(),
     val settings: BackupSettings = BackupSettings()
 )
@@ -29,6 +29,7 @@ data class BackupRecipe(
     val waterRatio: String,
     val temperature: Int,
     // v1.1.0 新增字段：可空以兼容旧版备份 JSON（Gson 对缺失字段回填 null）
+    val preparation: String? = null,
     val equipment: String? = null,
     val grindSize: String? = null,
     val beanSuggestion: String? = null,
@@ -81,6 +82,7 @@ class RecipeBackupManager @Inject constructor(
                         coffeeWeight = recipe.coffeeWeight,
                         waterRatio = recipe.waterRatio,
                         temperature = recipe.temperature,
+                        preparation = recipe.preparation,
                         equipment = recipe.equipment,
                         grindSize = recipe.grindSize,
                         beanSuggestion = recipe.beanSuggestion,
@@ -176,6 +178,7 @@ class RecipeBackupManager @Inject constructor(
                 coffeeWeight = backup.coffeeWeight,
                 waterRatio = backup.waterRatio,
                 temperature = backup.temperature,
+                preparation = backup.preparation.orEmpty(),
                 equipment = backup.equipment.orEmpty(),
                 grindSize = backup.grindSize.orEmpty(),
                 beanSuggestion = backup.beanSuggestion.orEmpty(),

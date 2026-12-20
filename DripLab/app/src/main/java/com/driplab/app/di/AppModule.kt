@@ -36,7 +36,8 @@ object AppModule {
         ).addMigrations(
             DripLabDatabase.MIGRATION_4_5,
             DripLabDatabase.MIGRATION_5_6,
-            DripLabDatabase.MIGRATION_6_7
+            DripLabDatabase.MIGRATION_6_7,
+            DripLabDatabase.MIGRATION_7_8
         ).build()
         presetInitializer.initialize(db)
         return db

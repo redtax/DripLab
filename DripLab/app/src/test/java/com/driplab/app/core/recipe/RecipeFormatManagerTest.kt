@@ -26,6 +26,7 @@ class RecipeFormatManagerTest {
         val recipe = samplePourOverRecipe()
         val text = manager.exportRecipe(recipe, recipe.steps)
 
+        assertTrue(text.contains("准备阶段: 准备好滤杯滤纸，冲洗温杯，称取咖啡粉"))
         assertTrue(text.contains("器具: V60 02"))
         assertTrue(text.contains("研磨度: 中细（C40 #22-24）"))
         assertTrue(text.contains("建议用豆: 埃塞俄比亚 耶加雪菲"))
@@ -185,6 +186,7 @@ class RecipeFormatManagerTest {
             coffeeWeight = 15f,
             waterRatio = "1:16",
             temperature = 92,
+            preparation = "准备好滤杯滤纸，冲洗温杯，称取咖啡粉",
             equipment = "V60 02",
             grindSize = "中细（C40 #22-24）",
             beanSuggestion = "埃塞俄比亚 耶加雪菲",

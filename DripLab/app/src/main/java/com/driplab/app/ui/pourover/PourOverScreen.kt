@@ -1,6 +1,8 @@
 package com.driplab.app.ui.pourover
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,6 +79,14 @@ import kotlinx.coroutines.delay
 fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsState()
     val methodName = methodDisplayName(state.currentMethod)
+    val context = LocalContext.current
+
+    LaunchedEffect(state.prepToastMessage) {
+        state.prepToastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearPrepToastMessage()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -110,6 +121,11 @@ fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
             }
 
             BrewControlSection(state, viewModel)
+
+            if (state.prepPrompt.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                VoicePromptBanner(state.prepPrompt)
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -159,15 +175,29 @@ private fun BrewControlSection(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (state.brewState.currentPhase == BrewPhase.IDLE && !state.brewState.isComplete) {
-            Button(
-                onClick = { viewModel.startBrewing() },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("开始冲煮", style = MaterialTheme.typography.titleMedium)
+                Button(
+                    onClick = { viewModel.speakPreparation() },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                    contentPadding = PaddingValues(horizontal = 4.dp)
+                ) {
+                    Text("准备", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                }
+                Button(
+                    onClick = { viewModel.startBrewing() },
+                    modifier = Modifier.weight(3f).height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("开始冲煮", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                }
             }
         }
 

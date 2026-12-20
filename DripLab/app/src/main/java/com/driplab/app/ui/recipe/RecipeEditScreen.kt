@@ -285,6 +285,15 @@ private fun BasicInfoSection(state: RecipeEditState, viewModel: RecipeEditViewMo
             )
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
+                value = state.recipe.preparation,
+                onValueChange = { viewModel.updatePreparation(it) },
+                label = { Text("准备阶段提示（可选）") },
+                placeholder = { Text("如 准备好滤杯滤纸，冲洗温杯，称取咖啡粉，烧好热水") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
                 value = state.recipe.equipment,
                 onValueChange = { viewModel.updateEquipment(it) },
                 label = { Text("器具（可选）") },
