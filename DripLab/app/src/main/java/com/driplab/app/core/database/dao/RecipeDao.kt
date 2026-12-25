@@ -68,6 +68,12 @@ interface RecipeDao {
     @Query("DELETE FROM recipes WHERE isDefault = 1")
     suspend fun deleteAllPresetRecipes()
 
+    @Query("SELECT COUNT(*) FROM recipes WHERE name = :name AND method = :method AND isDefault = 1")
+    suspend fun countPresetByName(name: String, method: String): Int
+
+    @Query("SELECT COUNT(*) FROM recipes WHERE isDefault = 1")
+    suspend fun countPresets(): Int
+
     @Transaction
     suspend fun deleteAllPresets() {
         deleteAllPresetSteps()

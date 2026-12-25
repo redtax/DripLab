@@ -16,7 +16,7 @@ import javax.inject.Inject
 data class RecipeListState(
     val recipes: List<Recipe> = emptyList(),
     val allRecipes: List<Recipe> = emptyList(),
-    val selectedMethod: BrewMethod? = null,
+    val selectedMethod: BrewMethod? = BrewMethod.POUR_OVER,
     val isLoading: Boolean = true,
     val exportText: String? = null,
     val navigationTarget: RecipeNavigation? = null,
@@ -43,22 +43,16 @@ class RecipeViewModel @Inject constructor(
 
     fun loadRecipes() {
         viewModelScope.launch {
-            val method = _state.value.selectedMethod
             _state.value = _state.value.copy(isLoading = true)
-            val all = recipeRepository.getAllRecipes()
-            val filtered = if (method == null) all else recipeRepository.getRecipesByMethod(method)
+            // 手冲配方库只展示手冲配方
+            val recipes = recipeRepository.getRecipesByMethod(BrewMethod.POUR_OVER)
             _state.value = _state.value.copy(
-                recipes = filtered,
-                allRecipes = all,
+                recipes = recipes,
+                allRecipes = recipes,
+                selectedMethod = BrewMethod.POUR_OVER,
                 isLoading = false
             )
         }
-    }
-
-    fun selectMethod(method: BrewMethod?) {
-        if (_state.value.selectedMethod == method) return
-        _state.value = _state.value.copy(selectedMethod = method)
-        loadRecipes()
     }
 
     fun selectRecipe(recipe: Recipe) {
@@ -71,6 +65,7 @@ class RecipeViewModel @Inject constructor(
     }
 
     fun deleteRecipe(recipe: Recipe) {
+        if (recipe.isDefault) return
         viewModelScope.launch {
             recipeRepository.deleteRecipe(recipe.id)
             loadRecipes()

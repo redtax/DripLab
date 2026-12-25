@@ -23,3 +23,8 @@ val bottomNavItems = listOf(
     Screen.Note,
     Screen.Settings
 )
+
+const val ROUTE_FRENCH_PRESS_BREW = "french_press_brew"
+const val ROUTE_FRENCH_PRESS_RECIPES = "french_press_recipes"
+const val ROUTE_FRENCH_PRESS_RECIPE_EDIT = "french_press_recipe_edit/{recipeId}?importedJson={importedJson}"
+const val ROUTE_FRENCH_PRESS_NOTE_EDIT = "french_press_note_edit/{noteId}"

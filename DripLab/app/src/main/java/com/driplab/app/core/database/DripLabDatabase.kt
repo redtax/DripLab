@@ -5,8 +5,12 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.driplab.app.core.database.dao.BrewNoteDao
+import com.driplab.app.core.database.dao.FrenchPressNoteDao
+import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.entity.BrewNoteEntity
+import com.driplab.app.core.database.entity.FrenchPressNoteEntity
+import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
 
@@ -14,14 +18,18 @@ import com.driplab.app.core.database.entity.RecipeStepEntity
     entities = [
         RecipeEntity::class,
         RecipeStepEntity::class,
-        BrewNoteEntity::class
+        BrewNoteEntity::class,
+        FrenchPressRecipeEntity::class,
+        FrenchPressNoteEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
     abstract fun recipeDao(): RecipeDao
     abstract fun brewNoteDao(): BrewNoteDao
+    abstract fun frenchPressRecipeDao(): FrenchPressRecipeDao
+    abstract fun frenchPressNoteDao(): FrenchPressNoteDao
 
     companion object {
         val MIGRATION_4_5 = object : Migration(4, 5) {
@@ -50,6 +58,61 @@ abstract class DripLabDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE recipes ADD COLUMN preparation TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 清理旧共享配方库中所有非手冲的配方与步骤，后续各冲煮方式使用独立配方库
+                db.execSQL("DELETE FROM recipe_steps WHERE recipeId IN (SELECT id FROM recipes WHERE method != 'POUR_OVER')")
+                db.execSQL("DELETE FROM recipes WHERE method != 'POUR_OVER'")
+                // 法压壶独立配方表
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `french_press_recipes` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`coffeeWeight` REAL NOT NULL, " +
+                        "`waterRatio` TEXT NOT NULL, " +
+                        "`waterTemperature` INTEGER NOT NULL, " +
+                        "`grindSize` TEXT NOT NULL, " +
+                        "`pourSeconds` INTEGER NOT NULL, " +
+                        "`steepSeconds` INTEGER NOT NULL, " +
+                        "`pressSeconds` INTEGER NOT NULL, " +
+                        "`preparation` TEXT NOT NULL, " +
+                        "`equipment` TEXT NOT NULL, " +
+                        "`beanSuggestion` TEXT NOT NULL, " +
+                        "`roastLevel` TEXT NOT NULL, " +
+                        "`flavorTags` TEXT NOT NULL, " +
+                        "`isDefault` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                // 法压壶独立笔记表
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `french_press_notes` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`recipeId` INTEGER, " +
+                        "`recipeName` TEXT NOT NULL, " +
+                        "`coffeeWeight` REAL NOT NULL, " +
+                        "`waterRatio` TEXT NOT NULL, " +
+                        "`waterTemperature` INTEGER NOT NULL, " +
+                        "`grindSize` TEXT NOT NULL, " +
+                        "`pourSeconds` INTEGER NOT NULL, " +
+                        "`steepSeconds` INTEGER NOT NULL, " +
+                        "`actualSteepSeconds` INTEGER NOT NULL, " +
+                        "`pressActualSeconds` INTEGER NOT NULL, " +
+                        "`totalSeconds` INTEGER NOT NULL, " +
+                        "`brewDate` INTEGER NOT NULL, " +
+                        "`rating` INTEGER NOT NULL, " +
+                        "`review` TEXT NOT NULL, " +
+                        "`acidity` INTEGER, " +
+                        "`sweetness` INTEGER, " +
+                        "`bitterness` INTEGER, " +
+                        "`body` INTEGER, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`photoPath` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`recipeId`) REFERENCES `french_press_recipes`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_french_press_notes_recipeId` ON `french_press_notes` (`recipeId`)")
             }
         }
     }

@@ -17,6 +17,7 @@ import com.driplab.app.core.calculator.BrewCalculator.RatioPreset
 import com.driplab.app.core.theme.ThemeManager
 import com.driplab.app.core.timer.BrewState
 import com.driplab.app.core.timer.BrewTimer
+import com.driplab.app.data.ActiveMethodSession
 import com.driplab.app.data.BrewSessionManager
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
 import com.driplab.app.data.repository.RecipeRepositoryImpl
@@ -71,6 +72,7 @@ class PourOverViewModel @Inject constructor(
     private val brewNoteRepository: BrewNoteRepositoryImpl,
     private val themeManager: ThemeManager,
     private val brewSessionManager: BrewSessionManager,
+    private val activeMethodSession: ActiveMethodSession,
     @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
@@ -93,6 +95,17 @@ class PourOverViewModel @Inject constructor(
         initTts()
         initSoundPool()
         observeAlertMode()
+        observeActiveMethodSession()
+    }
+
+    private fun observeActiveMethodSession() {
+        viewModelScope.launch {
+            activeMethodSession.resetSignal.collect { signal ->
+                if (signal > 0) {
+                    stopBrewing()
+                }
+            }
+        }
     }
 
     private fun observeAlertMode() {
@@ -638,6 +651,7 @@ class PourOverViewModel @Inject constructor(
         viewModelScope.launch {
             brewTimer.brewState.collect { brewState ->
                 _uiState.value = _uiState.value.copy(brewState = brewState)
+                activeMethodSession.setBrewInProgress(brewState.isRunning || brewState.isPaused)
                 if (brewState.isComplete && !_uiState.value.noteAutoSaved) {
                     saveBrewNote()
                 }
@@ -680,7 +694,8 @@ class PourOverViewModel @Inject constructor(
 
     fun stopBrewing() {
         brewTimer.stop()
-        _uiState.value = _uiState.value.copy(brewState = BrewState())
+        activeMethodSession.setBrewInProgress(false)
+        _uiState.value = _uiState.value.copy(brewState = BrewState(), prepPrompt = "")
     }
 
     fun advanceToNextStep() {
@@ -740,6 +755,7 @@ class PourOverViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        activeMethodSession.setBrewInProgress(false)
         isTtsReady = false
         tts?.stop()
         tts?.shutdown()

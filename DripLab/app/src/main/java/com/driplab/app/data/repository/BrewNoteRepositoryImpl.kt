@@ -45,6 +45,8 @@ class BrewNoteRepositoryImpl @Inject constructor(
         }
     }
 
+    fun observeAllNotes(): Flow<List<BrewNote>> = getAllNotesFlow()
+
     private fun BrewNoteEntity.toDomain() = BrewNote(
         id = id,
         recipeId = recipeId,

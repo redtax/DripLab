@@ -2,8 +2,12 @@ package com.driplab.app.core.recipe
 
 import android.content.Context
 import android.util.Log
+import com.driplab.app.core.database.dao.FrenchPressNoteDao
+import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.RecipeWithSteps
+import com.driplab.app.core.database.entity.FrenchPressNoteEntity
+import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
 import com.google.gson.Gson
@@ -16,10 +20,50 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class BackupData(
-    val version: Int = 3,
-    val appVersion: String = "1.1.01",
+    val version: Int = 4,
+    val appVersion: String = "1.1.02",
     val recipes: List<BackupRecipe> = emptyList(),
-    val settings: BackupSettings = BackupSettings()
+    val settings: BackupSettings = BackupSettings(),
+    // v1.1.02 新增：可空以兼容旧版备份 JSON
+    val frenchPressRecipes: List<BackupFrenchPressRecipe>? = null,
+    val frenchPressNotes: List<BackupFrenchPressNote>? = null
+)
+
+data class BackupFrenchPressRecipe(
+    val name: String,
+    val coffeeWeight: Float,
+    val waterRatio: String,
+    val waterTemperature: Int,
+    val grindSize: String? = null,
+    val pourSeconds: Int = 30,
+    val steepSeconds: Int = 240,
+    val pressSeconds: Int = 20,
+    val preparation: String? = null,
+    val equipment: String? = null,
+    val beanSuggestion: String? = null,
+    val roastLevel: String? = null,
+    val flavorTags: String? = null
+)
+
+data class BackupFrenchPressNote(
+    val recipeName: String = "",
+    val coffeeWeight: Float = 0f,
+    val waterRatio: String = "",
+    val waterTemperature: Int = 0,
+    val grindSize: String? = null,
+    val pourSeconds: Int = 0,
+    val steepSeconds: Int = 0,
+    val actualSteepSeconds: Int = 0,
+    val pressActualSeconds: Int = 0,
+    val totalSeconds: Int = 0,
+    val brewDate: Long = System.currentTimeMillis(),
+    val rating: Int = 0,
+    val review: String? = null,
+    val acidity: Int? = null,
+    val sweetness: Int? = null,
+    val bitterness: Int? = null,
+    val body: Int? = null,
+    val notes: String? = null
 )
 
 data class BackupRecipe(
@@ -70,10 +114,24 @@ class RecipeBackupManager @Inject constructor(
     private val backupFile: File
         get() = File(appContext.filesDir, BACKUP_FILE)
 
-    suspend fun backup(recipeDao: RecipeDao) = withContext(Dispatchers.IO) {
+    suspend fun backup(
+        recipeDao: RecipeDao,
+        frenchPressRecipeDao: FrenchPressRecipeDao? = null,
+        frenchPressNoteDao: FrenchPressNoteDao? = null
+    ) = withContext(Dispatchers.IO) {
         try {
             val allRecipes = getAllNonDefaultRecipes(recipeDao)
             val settings = loadCurrentSettings()
+            val fpRecipes = if (frenchPressRecipeDao != null) {
+                frenchPressRecipeDao.getAllRecipesOnce().filter { !it.isDefault }.map { it.toBackup() }
+            } else {
+                readExistingBackup()?.frenchPressRecipes
+            }
+            val fpNotes = if (frenchPressNoteDao != null) {
+                frenchPressNoteDao.getAllNotesOnce().map { it.toBackup() }
+            } else {
+                readExistingBackup()?.frenchPressNotes
+            }
             val data = BackupData(
                 recipes = allRecipes.map { (recipe, steps) ->
                     BackupRecipe(
@@ -102,7 +160,9 @@ class RecipeBackupManager @Inject constructor(
                         }
                     )
                 },
-                settings = settings
+                settings = settings,
+                frenchPressRecipes = fpRecipes,
+                frenchPressNotes = fpNotes
             )
             val json = gson.toJson(data)
             backupFile.writeText(json)
@@ -113,7 +173,20 @@ class RecipeBackupManager @Inject constructor(
         Unit
     }
 
-    suspend fun restoreTo(recipeDao: RecipeDao) = withContext(Dispatchers.IO) {
+    private fun readExistingBackup(): BackupData? {
+        return try {
+            if (!backupFile.exists()) return null
+            gson.fromJson(backupFile.readText(), BackupData::class.java)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun restoreTo(
+        recipeDao: RecipeDao,
+        frenchPressRecipeDao: FrenchPressRecipeDao? = null,
+        frenchPressNoteDao: FrenchPressNoteDao? = null
+    ) = withContext(Dispatchers.IO) {
         try {
             if (!backupFile.exists()) {
                 Log.i(TAG, "No backup file found")
@@ -121,31 +194,55 @@ class RecipeBackupManager @Inject constructor(
             }
             val json = backupFile.readText()
             val data = gson.fromJson(json, BackupData::class.java)
-            if (data.recipes.isEmpty()) {
-                Log.i(TAG, "Backup has no recipes to restore")
-                return@withContext
+
+            // 手冲配方：只恢复 POUR_OVER，忽略旧备份中其他方式记录；本机已有用户手冲配方时跳过
+            val pourOverRecipes = data.recipes.filter { it.method == "POUR_OVER" }
+            val hasUserPourOver = recipeDao.getAllRecipesWithStepsOnce()
+                .any { !it.recipe.isDefault && it.recipe.method == "POUR_OVER" }
+            if (pourOverRecipes.isNotEmpty() && !hasUserPourOver) {
+                pourOverRecipes.forEach { backupRecipe ->
+                    val recipeId = daoInsertRecipe(recipeDao, backupRecipe)
+                    if (recipeId > 0) {
+                        val steps = backupRecipe.steps.map { step ->
+                            RecipeStepEntity(
+                                recipeId = recipeId,
+                                sequence = step.sequence,
+                                phase = step.phase,
+                                duration = step.duration,
+                                temperature = step.temperature,
+                                targetWater = step.targetWater,
+                                waterRatio = step.waterRatio,
+                                durationRatio = step.durationRatio,
+                                instruction = step.instruction
+                            )
+                        }
+                        recipeDao.insertSteps(steps)
+                    }
+                }
+                Log.i(TAG, "Restored ${pourOverRecipes.size} pour-over recipes from backup")
+            } else {
+                Log.i(TAG, "Backup has no pour-over recipes to restore")
             }
 
-            data.recipes.forEach { backupRecipe ->
-                val recipeId = daoInsertRecipe(recipeDao, backupRecipe)
-                if (recipeId > 0) {
-                    val steps = backupRecipe.steps.map { step ->
-                        RecipeStepEntity(
-                            recipeId = recipeId,
-                            sequence = step.sequence,
-                            phase = step.phase,
-                            duration = step.duration,
-                            temperature = step.temperature,
-                            targetWater = step.targetWater,
-                            waterRatio = step.waterRatio,
-                            durationRatio = step.durationRatio,
-                            instruction = step.instruction
-                        )
+            // 法压壶配方：仅当本机没有用户自定义法压壶配方时恢复，避免重复
+            if (frenchPressRecipeDao != null && !data.frenchPressRecipes.isNullOrEmpty()) {
+                if (frenchPressRecipeDao.countUserRecipes() == 0) {
+                    data.frenchPressRecipes.forEach { backup ->
+                        frenchPressRecipeDao.insertRecipe(backup.toEntity())
                     }
-                    recipeDao.insertSteps(steps)
+                    Log.i(TAG, "Restored ${data.frenchPressRecipes.size} french press recipes from backup")
                 }
             }
-            Log.i(TAG, "Restored ${data.recipes.size} recipes from backup")
+
+            // 法压壶笔记：仅当本机没有法压壶笔记时恢复，照片不打包进 JSON
+            if (frenchPressNoteDao != null && !data.frenchPressNotes.isNullOrEmpty()) {
+                if (frenchPressNoteDao.getAllNotesOnce().isEmpty()) {
+                    data.frenchPressNotes.forEach { backup ->
+                        frenchPressNoteDao.insertNote(backup.toEntity())
+                    }
+                    Log.i(TAG, "Restored ${data.frenchPressNotes.size} french press notes from backup")
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Restore failed: ${e.message}")
         }
@@ -167,8 +264,85 @@ class RecipeBackupManager @Inject constructor(
 
     private suspend fun getAllNonDefaultRecipes(dao: RecipeDao): List<Pair<RecipeEntity, List<RecipeStepEntity>>> {
         val all = dao.getAllRecipesWithStepsOnce()
-        return all.filter { !it.recipe.isDefault }.map { it.recipe to it.steps }
+        return all.filter { !it.recipe.isDefault && it.recipe.method == "POUR_OVER" }.map { it.recipe to it.steps }
     }
+
+    private fun FrenchPressRecipeEntity.toBackup() = BackupFrenchPressRecipe(
+        name = name,
+        coffeeWeight = coffeeWeight,
+        waterRatio = waterRatio,
+        waterTemperature = waterTemperature,
+        grindSize = grindSize,
+        pourSeconds = pourSeconds,
+        steepSeconds = steepSeconds,
+        pressSeconds = pressSeconds,
+        preparation = preparation,
+        equipment = equipment,
+        beanSuggestion = beanSuggestion,
+        roastLevel = roastLevel,
+        flavorTags = flavorTags
+    )
+
+    private fun BackupFrenchPressRecipe.toEntity() = FrenchPressRecipeEntity(
+        name = name,
+        coffeeWeight = coffeeWeight,
+        waterRatio = waterRatio,
+        waterTemperature = waterTemperature,
+        grindSize = grindSize.orEmpty(),
+        pourSeconds = pourSeconds,
+        steepSeconds = steepSeconds,
+        pressSeconds = pressSeconds,
+        preparation = preparation.orEmpty(),
+        equipment = equipment.orEmpty(),
+        beanSuggestion = beanSuggestion.orEmpty(),
+        roastLevel = roastLevel.orEmpty(),
+        flavorTags = flavorTags.orEmpty(),
+        isDefault = false
+    )
+
+    private fun FrenchPressNoteEntity.toBackup() = BackupFrenchPressNote(
+        recipeName = recipeName,
+        coffeeWeight = coffeeWeight,
+        waterRatio = waterRatio,
+        waterTemperature = waterTemperature,
+        grindSize = grindSize,
+        pourSeconds = pourSeconds,
+        steepSeconds = steepSeconds,
+        actualSteepSeconds = actualSteepSeconds,
+        pressActualSeconds = pressActualSeconds,
+        totalSeconds = totalSeconds,
+        brewDate = brewDate,
+        rating = rating,
+        review = review,
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes
+    )
+
+    private fun BackupFrenchPressNote.toEntity() = FrenchPressNoteEntity(
+        recipeId = null,
+        recipeName = recipeName,
+        coffeeWeight = coffeeWeight,
+        waterRatio = waterRatio,
+        waterTemperature = waterTemperature,
+        grindSize = grindSize.orEmpty(),
+        pourSeconds = pourSeconds,
+        steepSeconds = steepSeconds,
+        actualSteepSeconds = actualSteepSeconds,
+        pressActualSeconds = pressActualSeconds,
+        totalSeconds = totalSeconds,
+        brewDate = brewDate,
+        rating = rating,
+        review = review.orEmpty(),
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes.orEmpty(),
+        photoPath = ""
+    )
 
     private suspend fun daoInsertRecipe(dao: RecipeDao, backup: BackupRecipe): Long {
         return dao.insertRecipe(

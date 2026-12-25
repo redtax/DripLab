@@ -23,7 +23,17 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.driplab.app.core.theme.DripLabTheme
 import com.driplab.app.core.theme.ThemeManager
+import com.driplab.app.data.ActiveMethodSession
+import com.driplab.app.domain.model.BrewMethod
+import com.driplab.app.ui.frenchpress.FrenchPressBrewScreen
+import com.driplab.app.ui.frenchpress.FrenchPressNoteEditScreen
+import com.driplab.app.ui.frenchpress.FrenchPressRecipeEditScreen
+import com.driplab.app.ui.frenchpress.FrenchPressRecipeScreen
 import com.driplab.app.ui.home.HomeScreen
+import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_BREW
+import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_NOTE_EDIT
+import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_RECIPES
+import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_RECIPE_EDIT
 import com.driplab.app.ui.navigation.Screen
 import com.driplab.app.ui.navigation.bottomNavItems
 import com.driplab.app.ui.note.NoteScreen
@@ -40,37 +50,81 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var themeManager: ThemeManager
 
+    @Inject
+    lateinit var activeMethodSession: ActiveMethodSession
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val appTheme by themeManager.state.collectAsState()
+            val activeMethod by activeMethodSession.activeMethod.collectAsState()
+            val brewInProgress by activeMethodSession.brewInProgress.collectAsState()
             DripLabTheme(theme = appTheme.theme, darkTheme = appTheme.darkTheme) {
-                DripLabApp()
+                DripLabApp(
+                    activeMethod = activeMethod,
+                    brewInProgress = brewInProgress,
+                    onSwitchMethod = {
+                        activeMethodSession.setBrewInProgress(false)
+                        activeMethodSession.setActiveMethod(it)
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-fun DripLabApp() {
+fun DripLabApp(
+    activeMethod: BrewMethod = BrewMethod.POUR_OVER,
+    brewInProgress: Boolean = false,
+    onSwitchMethod: (BrewMethod) -> Unit = {}
+) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    fun recipeRouteFor(method: BrewMethod): String =
+        if (method == BrewMethod.FRENCH_PRESS) ROUTE_FRENCH_PRESS_RECIPES else Screen.Recipe.route
+
+    fun brewRouteFor(method: BrewMethod): String =
+        if (method == BrewMethod.FRENCH_PRESS) ROUTE_FRENCH_PRESS_BREW else Screen.Brew.route
 
     Scaffold(
         bottomBar = {
             NavigationBar {
                 bottomNavItems.forEach { screen ->
+                    val selected = when (screen.route) {
+                        Screen.Recipe.route -> currentRoute == Screen.Recipe.route ||
+                            currentRoute == ROUTE_FRENCH_PRESS_RECIPES
+                        Screen.Brew.route -> currentRoute == Screen.Brew.route ||
+                            currentRoute == ROUTE_FRENCH_PRESS_BREW
+                        else -> currentRoute == screen.route
+                    }
                     NavigationBarItem(
                         icon = { Icon(screen.icon, contentDescription = screen.label) },
                         label = { Text(screen.label) },
-                        selected = currentRoute == screen.route,
+                        selected = selected,
                         onClick = {
-                            if (screen.route == Screen.Home.route) {
-                                navController.popBackStack(Screen.Home.route, inclusive = false)
-                            } else {
-                                navController.navigate(screen.route) {
+                            when (screen.route) {
+                                Screen.Home.route -> navController.popBackStack(Screen.Home.route, inclusive = false)
+                                Screen.Recipe.route -> navController.navigate(recipeRouteFor(activeMethod)) {
+                                    popUpTo(Screen.Home.route) {
+                                        inclusive = false
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                                Screen.Brew.route -> navController.navigate(brewRouteFor(activeMethod)) {
+                                    popUpTo(Screen.Home.route) {
+                                        inclusive = false
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                                else -> navController.navigate(screen.route) {
                                     popUpTo(Screen.Home.route) {
                                         inclusive = false
                                         saveState = true
@@ -91,19 +145,23 @@ fun DripLabApp() {
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(Screen.Home.route) {
-                        HomeScreen(
-                            onNavigateToBrew = {
-                                navController.navigate(Screen.Brew.route) {
-                                    popUpTo(Screen.Home.route) {
-                                        inclusive = false
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+                HomeScreen(
+                    activeMethod = activeMethod,
+                    brewInProgress = brewInProgress,
+                    onSelectMethod = { method ->
+                        val switching = method != activeMethod
+                        onSwitchMethod(method)
+                        navController.navigate(brewRouteFor(method)) {
+                            popUpTo(Screen.Home.route) {
+                                inclusive = false
+                                saveState = true
                             }
-                        )
+                            launchSingleTop = true
+                            restoreState = !switching
+                        }
                     }
+                )
+            }
             composable(Screen.Recipe.route) {
                 RecipeScreen(
                     onBack = { navController.popBackStack() },
@@ -127,7 +185,52 @@ fun DripLabApp() {
                 )
             }
             composable(Screen.Brew.route) { PourOverScreen() }
-            composable(Screen.Note.route) { NoteScreen() }
+            composable(ROUTE_FRENCH_PRESS_BREW) {
+                FrenchPressBrewScreen(
+                    onOpenRecipeLibrary = { navController.navigate(ROUTE_FRENCH_PRESS_RECIPES) }
+                )
+            }
+            composable(ROUTE_FRENCH_PRESS_RECIPES) {
+                FrenchPressRecipeScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditRecipe = { recipeId -> navController.navigate("french_press_recipe_edit/$recipeId") },
+                    onEditImported = { json -> navController.navigate("french_press_recipe_edit/0?importedJson=${Uri.encode(json)}") }
+                )
+            }
+            composable(
+                ROUTE_FRENCH_PRESS_RECIPE_EDIT,
+                arguments = listOf(
+                    navArgument("recipeId") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("importedJson") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
+                val recipeId = backStackEntry.arguments?.getLong("recipeId") ?: 0L
+                val importedJson = backStackEntry.arguments?.getString("importedJson")
+                FrenchPressRecipeEditScreen(
+                    recipeId = recipeId,
+                    importedJson = importedJson,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                ROUTE_FRENCH_PRESS_NOTE_EDIT,
+                arguments = listOf(
+                    navArgument("noteId") { type = NavType.LongType; defaultValue = 0L }
+                )
+            ) { backStackEntry ->
+                val noteId = backStackEntry.arguments?.getLong("noteId") ?: 0L
+                FrenchPressNoteEditScreen(
+                    noteId = noteId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(Screen.Note.route) {
+                NoteScreen(
+                    onEditFrenchPressNote = { noteId ->
+                        navController.navigate("french_press_note_edit/$noteId")
+                    }
+                )
+            }
             composable(Screen.Settings.route) { SettingsScreen() }
         }
     }

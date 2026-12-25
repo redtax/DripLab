@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -24,15 +23,21 @@ import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,23 +50,30 @@ import com.driplab.app.domain.model.BrewMethod
 data class MethodCard(
     val label: String,
     val isAvailable: Boolean,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val brewMethod: BrewMethod? = null
 )
 
 private val methodCards = listOf(
-    MethodCard(BrewMethod.POUR_OVER.displayName, true, Icons.Default.WaterDrop),
-    MethodCard(BrewMethod.FRENCH_PRESS.displayName, false, Icons.Default.CoffeeMaker),
-    MethodCard(BrewMethod.AERO_PRESS.displayName, false, Icons.Default.Coffee),
-    MethodCard(BrewMethod.MOKA_POT.displayName, false, Icons.Default.Star),
-    MethodCard(BrewMethod.COLD_BREW.displayName, false, Icons.Default.AcUnit),
-    MethodCard(BrewMethod.SIPHON.displayName, false, Icons.Default.Science),
-    MethodCard(BrewMethod.ESPRESSO.displayName, false, Icons.Default.LocalCafe),
-    MethodCard("越南滴滤", false, Icons.Default.EmojiFoodBeverage)
+    MethodCard(BrewMethod.POUR_OVER.displayName, true, Icons.Default.WaterDrop, BrewMethod.POUR_OVER),
+    MethodCard(BrewMethod.FRENCH_PRESS.displayName, true, Icons.Default.CoffeeMaker, BrewMethod.FRENCH_PRESS),
+    MethodCard(BrewMethod.AERO_PRESS.displayName, false, Icons.Default.Coffee, BrewMethod.AERO_PRESS),
+    MethodCard(BrewMethod.MOKA_POT.displayName, false, Icons.Default.Star, BrewMethod.MOKA_POT),
+    MethodCard(BrewMethod.COLD_BREW.displayName, false, Icons.Default.AcUnit, BrewMethod.COLD_BREW),
+    MethodCard(BrewMethod.SIPHON.displayName, false, Icons.Default.Science, BrewMethod.SIPHON),
+    MethodCard(BrewMethod.ESPRESSO.displayName, false, Icons.Default.LocalCafe, BrewMethod.ESPRESSO),
+    MethodCard("越南滴滤", false, Icons.Default.EmojiFoodBeverage, null)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onNavigateToBrew: () -> Unit = {}) {
+fun HomeScreen(
+    activeMethod: BrewMethod = BrewMethod.POUR_OVER,
+    brewInProgress: Boolean = false,
+    onSelectMethod: (BrewMethod) -> Unit = {}
+) {
+    var pendingMethod by remember { mutableStateOf<BrewMethod?>(null) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
@@ -84,12 +96,34 @@ fun HomeScreen(onNavigateToBrew: () -> Unit = {}) {
         ) {
             items(methodCards) { card ->
                 MethodCardItem(card = card, onClick = {
-                    if (card.isAvailable) {
-                        onNavigateToBrew()
+                    val method = card.brewMethod
+                    if (card.isAvailable && method != null) {
+                        if (method != activeMethod && brewInProgress) {
+                            pendingMethod = method
+                        } else {
+                            onSelectMethod(method)
+                        }
                     }
                 })
             }
         }
+    }
+
+    pendingMethod?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingMethod = null },
+            title = { Text("切换冲煮方式") },
+            text = { Text("当前${activeMethod.displayName}冲煮尚未完成，切换后进度将重置，是否继续？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingMethod = null
+                    onSelectMethod(target)
+                }) { Text("继续切换") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingMethod = null }) { Text("取消") }
+            }
+        )
     }
 }
 

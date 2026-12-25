@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +76,7 @@ fun RecipeScreen(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     var showDeleteDialog by remember { mutableStateOf<Recipe?>(null) }
+    var showPresetEditPrompt by remember { mutableStateOf<Recipe?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
 
@@ -111,10 +114,7 @@ fun RecipeScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = {
-                    val title = state.selectedMethod?.let { "${methodLabel(it)}配方" } ?: "全部配方"
-                    Text(title)
-                },
+                title = { Text("手冲配方") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -135,7 +135,6 @@ fun RecipeScreen(
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            MethodFilterTabs(state = state, onSelect = { viewModel.selectMethod(it) })
             Box(modifier = Modifier.fillMaxSize()) {
                 if (state.isLoading) {
                     CircularProgressIndicator(
@@ -166,6 +165,9 @@ fun RecipeScreen(
                             RecipeCard(
                                 recipe = recipe,
                                 onClick = { viewModel.selectRecipe(recipe) },
+                                onLongClick = {
+                                    if (recipe.isDefault) showPresetEditPrompt = recipe
+                                },
                                 onExport = { viewModel.exportRecipe(recipe) },
                                 onEdit = { viewModel.editRecipe(recipe) },
                                 onDelete = { showDeleteDialog = recipe }
@@ -175,6 +177,28 @@ fun RecipeScreen(
                 }
             }
         }
+    }
+
+    if (showPresetEditPrompt != null) {
+        val preset = showPresetEditPrompt
+        AlertDialog(
+            onDismissRequest = { showPresetEditPrompt = null },
+            title = { Text("编辑预设配方") },
+            text = { Text("是否编辑预设配方「${preset?.name}」？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    preset?.let { viewModel.editRecipe(it) }
+                    showPresetEditPrompt = null
+                }) {
+                    Text("编辑")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPresetEditPrompt = null }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 
     if (showDeleteDialog != null) {
@@ -237,16 +261,18 @@ fun RecipeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecipeCard(
     recipe: Recipe,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onExport: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {

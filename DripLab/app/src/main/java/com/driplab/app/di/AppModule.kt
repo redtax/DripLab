@@ -4,11 +4,18 @@ import android.content.Context
 import androidx.room.Room
 import com.driplab.app.core.database.DripLabDatabase
 import com.driplab.app.core.database.dao.BrewNoteDao
+import com.driplab.app.core.database.dao.FrenchPressNoteDao
+import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
+import com.driplab.app.data.FrenchPressPresetInitializer
 import com.driplab.app.data.PresetRecipeInitializer
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
+import com.driplab.app.data.repository.FrenchPressNoteRepositoryImpl
+import com.driplab.app.data.repository.FrenchPressRecipeRepositoryImpl
 import com.driplab.app.data.repository.RecipeRepositoryImpl
 import com.driplab.app.domain.repository.BrewNoteRepository
+import com.driplab.app.domain.repository.FrenchPressNoteRepository
+import com.driplab.app.domain.repository.FrenchPressRecipeRepository
 import com.driplab.app.domain.repository.RecipeRepository
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -27,7 +34,8 @@ object AppModule {
     @Singleton
     fun provideDatabase(
         @ApplicationContext context: Context,
-        presetInitializer: PresetRecipeInitializer
+        presetInitializer: PresetRecipeInitializer,
+        frenchPressPresetInitializer: FrenchPressPresetInitializer
     ): DripLabDatabase {
         val db = Room.databaseBuilder(
             context,
@@ -37,9 +45,11 @@ object AppModule {
             DripLabDatabase.MIGRATION_4_5,
             DripLabDatabase.MIGRATION_5_6,
             DripLabDatabase.MIGRATION_6_7,
-            DripLabDatabase.MIGRATION_7_8
+            DripLabDatabase.MIGRATION_7_8,
+            DripLabDatabase.MIGRATION_8_9
         ).build()
         presetInitializer.initialize(db)
+        frenchPressPresetInitializer.initialize(db)
         return db
     }
 
@@ -51,6 +61,16 @@ object AppModule {
     @Provides
     fun provideBrewNoteDao(database: DripLabDatabase): BrewNoteDao {
         return database.brewNoteDao()
+    }
+
+    @Provides
+    fun provideFrenchPressRecipeDao(database: DripLabDatabase): FrenchPressRecipeDao {
+        return database.frenchPressRecipeDao()
+    }
+
+    @Provides
+    fun provideFrenchPressNoteDao(database: DripLabDatabase): FrenchPressNoteDao {
+        return database.frenchPressNoteDao()
     }
 
     @Provides
@@ -68,6 +88,18 @@ object AppModule {
     @Provides
     @Singleton
     fun provideBrewNoteRepository(impl: BrewNoteRepositoryImpl): BrewNoteRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun provideFrenchPressRecipeRepository(impl: FrenchPressRecipeRepositoryImpl): FrenchPressRecipeRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun provideFrenchPressNoteRepository(impl: FrenchPressNoteRepositoryImpl): FrenchPressNoteRepository {
         return impl
     }
 }

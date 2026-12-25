@@ -225,34 +225,13 @@ private fun BasicInfoSection(state: RecipeEditState, viewModel: RecipeEditViewMo
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            var methodExpanded by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(
-                expanded = methodExpanded,
-                onExpandedChange = { methodExpanded = it }
-            ) {
-                OutlinedTextField(
-                    value = methodLabel(state.recipe.method),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("冲煮方式") },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(),
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodExpanded) }
-                )
-                ExposedDropdownMenu(
-                    expanded = methodExpanded,
-                    onDismissRequest = { methodExpanded = false }
-                ) {
-                    BrewMethod.entries.forEach { method ->
-                        DropdownMenuItem(
-                            text = { Text(methodLabel(method)) },
-                            onClick = {
-                                viewModel.updateMethod(method)
-                                methodExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
+            OutlinedTextField(
+                value = "手冲",
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("冲煮方式") },
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(modifier = Modifier.fillMaxWidth()) {

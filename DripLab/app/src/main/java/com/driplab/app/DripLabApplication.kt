@@ -3,6 +3,8 @@ package com.driplab.app
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import com.driplab.app.core.database.dao.FrenchPressNoteDao
+import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.recipe.RecipeBackupManager
 import com.driplab.app.core.theme.ThemeManager
@@ -22,6 +24,12 @@ class DripLabApplication : Application() {
     lateinit var recipeDao: RecipeDao
 
     @Inject
+    lateinit var frenchPressRecipeDao: FrenchPressRecipeDao
+
+    @Inject
+    lateinit var frenchPressNoteDao: FrenchPressNoteDao
+
+    @Inject
     lateinit var themeManager: ThemeManager
 
     override fun onCreate() {
@@ -29,14 +37,8 @@ class DripLabApplication : Application() {
         if (backupManager.hasBackup()) {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val allRecipes = recipeDao.getAllRecipesWithStepsOnce()
-                    val hasUserRecipes = allRecipes.any { !it.recipe.isDefault }
-                    if (!hasUserRecipes) {
-                        backupManager.restoreTo(recipeDao)
-                        Log.i("DripLab", "Restored user recipes from backup")
-                    } else {
-                        Log.i("DripLab", "Skipping restore: user recipes already exist")
-                    }
+                    backupManager.restoreTo(recipeDao, frenchPressRecipeDao, frenchPressNoteDao)
+                    Log.i("DripLab", "Restore check completed (user data preserved, only missing data restored)")
                     // v1.0.9 修复：仅当 SharedPreferences 为空（首装）时从 driplab_backup.json 恢复 settings
                     // 避免旧备份覆盖用户当前设置，导致每次重启提示模式被重置为 SILENT
                     val prefs = applicationContext.getSharedPreferences(
