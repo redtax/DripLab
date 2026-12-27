@@ -1,6 +1,7 @@
 package com.driplab.app.data
 
 import com.driplab.app.core.database.DripLabDatabase
+import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
 import kotlinx.coroutines.CoroutineScope
@@ -17,25 +18,38 @@ class PresetRecipeInitializer @Inject constructor() {
             val presets = listOf(
                 createOnePour(),
                 createThreeStage(),
+                createThreeStage23g(),
                 createFourStage(),
                 createKasuya46(),
                 createWangCeFourStage()
             )
-            // 已有预设时不重复创建，避免覆盖用户编辑过的预设或产生重名副本
-            if (dao.countPresets() > 0) return@launch
-            presets.forEach { (recipe, steps) ->
-                val recipeId = dao.insertRecipe(recipe)
-                val totalDuration = steps.sumOf { it.duration }
-                val stepsWithRatio = steps.map { step ->
-                    step.copy(
-                        recipeId = recipeId,
-                        waterRatio = calculateWaterRatio(step.targetWater, recipe),
-                        durationRatio = if (totalDuration > 0) step.duration.toFloat() / totalDuration * 100f else 0f
-                    )
+            // 首批安装：全部插入；已有预设：仅补插缺失的新预设，不覆盖用户编辑过的预设
+            if (dao.countPresets() == 0) {
+                presets.forEach { insertPreset(dao, it) }
+            } else {
+                val newPreset = createThreeStage23g()
+                if (dao.countPresetByName(newPreset.first.name, newPreset.first.method) == 0) {
+                    insertPreset(dao, newPreset)
                 }
-                dao.insertSteps(stepsWithRatio)
             }
         }
+    }
+
+    private suspend fun insertPreset(
+        dao: RecipeDao,
+        preset: Pair<RecipeEntity, List<RecipeStepEntity>>
+    ) {
+        val (recipe, steps) = preset
+        val recipeId = dao.insertRecipe(recipe)
+        val totalDuration = steps.sumOf { it.duration }
+        val stepsWithRatio = steps.map { step ->
+            step.copy(
+                recipeId = recipeId,
+                waterRatio = calculateWaterRatio(step.targetWater, recipe),
+                durationRatio = if (totalDuration > 0) step.duration.toFloat() / totalDuration * 100f else 0f
+            )
+        }
+        dao.insertSteps(stepsWithRatio)
     }
 
     private fun calculateWaterRatio(targetWater: Int, recipe: RecipeEntity): Float {
@@ -84,6 +98,28 @@ class PresetRecipeInitializer @Inject constructor() {
             RecipeStepEntity(recipeId = 0, sequence = 2, phase = "POUR", duration = 35, targetWater = 70, instruction = "第一段注水，绕圈注入70g水，形成咖啡液的骨架结构"),
             RecipeStepEntity(recipeId = 0, sequence = 3, phase = "POUR", duration = 35, targetWater = 70, instruction = "第二段注水，继续绕圈注入70g水，萃取咖啡的甜感与层次"),
             RecipeStepEntity(recipeId = 0, sequence = 4, phase = "WAIT", duration = 45, targetWater = 55, instruction = "最后一段注水，注入55g水，等待咖啡液自然滴落完成")
+        )
+    }
+
+    private fun createThreeStage23g(): Pair<RecipeEntity, List<RecipeStepEntity>> {
+        return RecipeEntity(
+            name = "三段式手冲·23g",
+            method = "POUR_OVER",
+            coffeeWeight = 23f,
+            waterRatio = "1:16",
+            temperature = 92,
+            preparation = "准备好 V60 02 滤杯与滤纸，冲洗滤纸并温杯，称取 23g 咖啡粉，烧好 92°C 热水",
+            equipment = "V60 02",
+            grindSize = "中细（C40 #24-26）",
+            beanSuggestion = "哥伦比亚 慧兰 水洗",
+            roastLevel = "中烘",
+            flavorTags = "焦糖、坚果、柑橘",
+            isDefault = true
+        ) to listOf(
+            RecipeStepEntity(recipeId = 0, sequence = 1, phase = "BLOOM", duration = 30, targetWater = 69, instruction = "闷蒸开始，缓慢注入69g水，等待30秒，让咖啡粉充分排气"),
+            RecipeStepEntity(recipeId = 0, sequence = 2, phase = "POUR", duration = 35, targetWater = 92, instruction = "第一段注水，绕圈注入92g水，建立咖啡液的风味骨架"),
+            RecipeStepEntity(recipeId = 0, sequence = 3, phase = "POUR", duration = 35, targetWater = 92, instruction = "第二段注水，继续绕圈注入92g水，萃取甜感与层次"),
+            RecipeStepEntity(recipeId = 0, sequence = 4, phase = "WAIT", duration = 45, targetWater = 115, instruction = "最后一段注水，注入115g水，等待咖啡液自然滴落完成")
         )
     }
 

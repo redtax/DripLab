@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import java.io.File
 import java.util.Locale
 import javax.inject.Inject
 
@@ -63,7 +64,11 @@ data class PourOverUiState(
     val noteAutoSaved: Boolean = false,
     val alertMode: AlertMode = AlertMode.STANDARD,
     val prepPrompt: String = "",
-    val prepToastMessage: String? = null
+    val prepToastMessage: String? = null,
+    val completionHandled: Boolean = false,
+    val showPhotoPrompt: Boolean = false,
+    val showPhotoConfirm: Boolean = false,
+    val pendingPhotoPath: String? = null
 )
 
 @HiltViewModel
@@ -640,10 +645,15 @@ class PourOverViewModel @Inject constructor(
             createDefaultRecipe(state)
         }
         val startTime = System.currentTimeMillis()
+        deletePendingPhotoFile()
         _uiState.value = _uiState.value.copy(
             brewStartTime = startTime,
             noteAutoSaved = false,
-            prepPrompt = ""
+            prepPrompt = "",
+            completionHandled = false,
+            showPhotoPrompt = false,
+            showPhotoConfirm = false,
+            pendingPhotoPath = null
         )
         brewTimer.loadRecipe(recipe)
         brewTimer.start()
@@ -652,8 +662,11 @@ class PourOverViewModel @Inject constructor(
             brewTimer.brewState.collect { brewState ->
                 _uiState.value = _uiState.value.copy(brewState = brewState)
                 activeMethodSession.setBrewInProgress(brewState.isRunning || brewState.isPaused)
-                if (brewState.isComplete && !_uiState.value.noteAutoSaved) {
-                    saveBrewNote()
+                if (brewState.isComplete && !_uiState.value.completionHandled) {
+                    _uiState.value = _uiState.value.copy(
+                        completionHandled = true,
+                        showPhotoPrompt = true
+                    )
                 }
             }
         }
@@ -694,16 +707,84 @@ class PourOverViewModel @Inject constructor(
 
     fun stopBrewing() {
         brewTimer.stop()
+        deletePendingPhotoFile()
         activeMethodSession.setBrewInProgress(false)
-        _uiState.value = _uiState.value.copy(brewState = BrewState(), prepPrompt = "")
+        _uiState.value = _uiState.value.copy(
+            brewState = BrewState(),
+            prepPrompt = "",
+            showPhotoPrompt = false,
+            showPhotoConfirm = false,
+            pendingPhotoPath = null
+        )
     }
 
     fun advanceToNextStep() {
         brewTimer.skipToNextStep()
     }
 
-    private fun saveBrewNote() {
+    // ──────────────────────── 拍照与笔记 ────────────────────────
+
+    fun dismissPhotoPromptForCamera() {
+        _uiState.value = _uiState.value.copy(showPhotoPrompt = false)
+    }
+
+    fun onPhotoCaptured(path: String) {
+        val old = _uiState.value.pendingPhotoPath
+        if (!old.isNullOrBlank() && old != path) File(old).delete()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = path,
+            showPhotoPrompt = false,
+            showPhotoConfirm = true
+        )
+    }
+
+    fun onCameraCancelled() {
+        _uiState.value = _uiState.value.copy(
+            showPhotoPrompt = false,
+            showPhotoConfirm = false,
+            pendingPhotoPath = null
+        )
+        saveBrewNote("")
+    }
+
+    fun discardPendingPhoto() {
+        deletePendingPhotoFile()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = null,
+            showPhotoConfirm = false,
+            showPhotoPrompt = false
+        )
+    }
+
+    fun confirmPhotoIncluded() {
+        val path = _uiState.value.pendingPhotoPath.orEmpty()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = null,
+            showPhotoConfirm = false,
+            showPhotoPrompt = false
+        )
+        saveBrewNote(path)
+    }
+
+    fun skipPhoto() {
+        deletePendingPhotoFile()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = null,
+            showPhotoConfirm = false,
+            showPhotoPrompt = false
+        )
+        saveBrewNote("")
+    }
+
+    private fun deletePendingPhotoFile() {
+        _uiState.value.pendingPhotoPath?.let { path ->
+            if (path.isNotBlank()) File(path).delete()
+        }
+    }
+
+    private fun saveBrewNote(photoPath: String) {
         val state = _uiState.value
+        if (state.noteAutoSaved || state.brewStartTime == 0L) return
         val endTime = System.currentTimeMillis()
         _uiState.value = _uiState.value.copy(brewEndTime = endTime, noteAutoSaved = true)
 
@@ -720,7 +801,8 @@ class PourOverViewModel @Inject constructor(
             endTimeMillis = endTime,
             totalTime = state.brewState.elapsedSeconds,
             rating = 0,
-            review = ""
+            review = "",
+            photoPath = photoPath
         )
 
         viewModelScope.launch {

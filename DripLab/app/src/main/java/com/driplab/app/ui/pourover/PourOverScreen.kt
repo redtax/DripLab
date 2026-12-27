@@ -1,7 +1,11 @@
 package com.driplab.app.ui.pourover
 
+import android.graphics.BitmapFactory
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,12 +64,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.driplab.app.core.timer.BrewState
 import com.driplab.app.domain.model.AlertMode
@@ -73,6 +80,7 @@ import com.driplab.app.domain.model.BrewMethod
 import com.driplab.app.domain.model.BrewPhase
 import com.driplab.app.domain.model.Recipe
 import kotlinx.coroutines.delay
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +88,29 @@ fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsState()
     val methodName = methodDisplayName(state.currentMethod)
     val context = LocalContext.current
+    var cameraPath by remember { mutableStateOf<String?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val path = cameraPath
+        if (success && path != null) {
+            viewModel.onPhotoCaptured(path)
+        } else {
+            viewModel.onCameraCancelled()
+        }
+    }
+
+    val launchCamera: () -> Unit = {
+        try {
+            val dir = File(context.filesDir, "brew_photos").apply { mkdirs() }
+            val file = File(dir, "po_${System.currentTimeMillis()}.jpg")
+            cameraPath = file.absolutePath
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(context, "无法打开相机", Toast.LENGTH_SHORT).show()
+            viewModel.onCameraCancelled()
+        }
+    }
 
     LaunchedEffect(state.prepToastMessage) {
         state.prepToastMessage?.let { message ->
@@ -161,6 +192,58 @@ fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
             recipe = state.pendingRecipe!!,
             onConfirm = { viewModel.confirmPendingRecipe() },
             onDismiss = { viewModel.dismissRecipeConfirmDialog() }
+        )
+    }
+
+    if (state.showPhotoPrompt) {
+        AlertDialog(
+            onDismissRequest = { viewModel.skipPhoto() },
+            title = { Text("拍照记录") },
+            text = { Text("是否拍照记录本次冲煮？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.dismissPhotoPromptForCamera()
+                    launchCamera()
+                }) { Text("拍照记录") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.skipPhoto() }) { Text("跳过") }
+            }
+        )
+    }
+
+    if (state.showPhotoConfirm) {
+        val pendingPath = state.pendingPhotoPath
+        val bitmap = remember(pendingPath) {
+            pendingPath?.takeIf { it.isNotBlank() }?.let { BitmapFactory.decodeFile(it) }
+        }
+        AlertDialog(
+            onDismissRequest = { viewModel.skipPhoto() },
+            title = { Text("照片已拍摄") },
+            text = {
+                Column {
+                    Text("是否将照片加入本次笔记？")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "冲煮照片预览",
+                            modifier = Modifier.fillMaxWidth().height(160.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        viewModel.discardPendingPhoto()
+                        launchCamera()
+                    }) { Text("重拍") }
+                    TextButton(onClick = { viewModel.skipPhoto() }) { Text("跳过") }
+                    TextButton(onClick = { viewModel.confirmPhotoIncluded() }) { Text("加入笔记") }
+                }
+            }
         )
     }
 }
@@ -363,7 +446,7 @@ private fun BrewingTimerSection(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "笔记已自动保存",
+                    text = if (state.noteAutoSaved) "笔记已自动保存" else "请选择是否拍照记录本次冲煮",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
