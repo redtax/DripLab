@@ -3,6 +3,7 @@ package com.driplab.app.ui.note
 import com.driplab.app.domain.model.BrewMethod
 import com.driplab.app.domain.model.BrewNote
 import com.driplab.app.domain.model.FrenchPressNote
+import com.driplab.app.domain.model.VietnameseDripNote
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -24,7 +25,8 @@ data class TimelineEntry(
     val bitterness: Int? = null,
     val body: Int? = null,
     val pourOver: BrewNote? = null,
-    val frenchPress: FrenchPressNote? = null
+    val frenchPress: FrenchPressNote? = null,
+    val vietnameseDrip: VietnameseDripNote? = null
 )
 
 sealed interface TimelineRow {

@@ -8,7 +8,8 @@ enum class BrewMethod(val displayName: String, val iconName: String) {
     ESPRESSO("意式浓缩", "espresso_maker"),
     MOKA_POT("摩卡壶", "kettle"),
     COLD_BREW("冷萃", "ac_unit"),
-    SIPHON("虹吸壶", "science")
+    SIPHON("虹吸壶", "science"),
+    VIETNAM_DRIP("越南滴滤", "emoji_food_beverage")
 }
 
 enum class BrewPhase {

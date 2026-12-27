@@ -8,11 +8,15 @@ import com.driplab.app.core.database.dao.BrewNoteDao
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
+import com.driplab.app.core.database.dao.VietnameseDripNoteDao
+import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.core.database.entity.BrewNoteEntity
 import com.driplab.app.core.database.entity.FrenchPressNoteEntity
 import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
+import com.driplab.app.core.database.entity.VietnameseDripNoteEntity
+import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
 
 @Database(
     entities = [
@@ -20,9 +24,11 @@ import com.driplab.app.core.database.entity.RecipeStepEntity
         RecipeStepEntity::class,
         BrewNoteEntity::class,
         FrenchPressRecipeEntity::class,
-        FrenchPressNoteEntity::class
+        FrenchPressNoteEntity::class,
+        VietnameseDripRecipeEntity::class,
+        VietnameseDripNoteEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -30,6 +36,8 @@ abstract class DripLabDatabase : RoomDatabase() {
     abstract fun brewNoteDao(): BrewNoteDao
     abstract fun frenchPressRecipeDao(): FrenchPressRecipeDao
     abstract fun frenchPressNoteDao(): FrenchPressNoteDao
+    abstract fun vietnameseDripRecipeDao(): VietnameseDripRecipeDao
+    abstract fun vietnameseDripNoteDao(): VietnameseDripNoteDao
 
     companion object {
         val MIGRATION_4_5 = object : Migration(4, 5) {
@@ -113,6 +121,65 @@ abstract class DripLabDatabase : RoomDatabase() {
                         "FOREIGN KEY(`recipeId`) REFERENCES `french_press_recipes`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)"
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_french_press_notes_recipeId` ON `french_press_notes` (`recipeId`)")
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `vietnamese_drip_recipes` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`style` TEXT NOT NULL, " +
+                        "`equipment` TEXT NOT NULL, " +
+                        "`beanSuggestion` TEXT NOT NULL, " +
+                        "`roastLevel` TEXT NOT NULL, " +
+                        "`flavorTags` TEXT NOT NULL, " +
+                        "`coffeeWeight` REAL NOT NULL, " +
+                        "`waterRatio` TEXT NOT NULL, " +
+                        "`totalWaterGrams` INTEGER NOT NULL, " +
+                        "`targetYieldMinMl` INTEGER NOT NULL, " +
+                        "`targetYieldMaxMl` INTEGER NOT NULL, " +
+                        "`grindSize` TEXT NOT NULL, " +
+                        "`condensedMilkGrams` INTEGER NOT NULL, " +
+                        "`iceNote` TEXT NOT NULL, " +
+                        "`toppingNote` TEXT NOT NULL, " +
+                        "`waterTempMin` INTEGER NOT NULL, " +
+                        "`waterTempMax` INTEGER NOT NULL, " +
+                        "`bloomSeconds` INTEGER NOT NULL, " +
+                        "`fillSeconds` INTEGER NOT NULL, " +
+                        "`totalMinSeconds` INTEGER NOT NULL, " +
+                        "`totalMaxSeconds` INTEGER NOT NULL, " +
+                        "`preparation` TEXT NOT NULL, " +
+                        "`isDefault` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `vietnamese_drip_notes` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`recipeId` INTEGER, " +
+                        "`recipeName` TEXT NOT NULL, " +
+                        "`style` TEXT NOT NULL, " +
+                        "`coffeeWeight` REAL NOT NULL, " +
+                        "`totalWaterGrams` INTEGER NOT NULL, " +
+                        "`condensedMilkGrams` INTEGER NOT NULL, " +
+                        "`grindSize` TEXT NOT NULL, " +
+                        "`actualBloomSeconds` INTEGER NOT NULL, " +
+                        "`actualFillSeconds` INTEGER NOT NULL, " +
+                        "`totalSeconds` INTEGER NOT NULL, " +
+                        "`actualYieldMl` INTEGER, " +
+                        "`brewDate` INTEGER NOT NULL, " +
+                        "`rating` INTEGER NOT NULL, " +
+                        "`review` TEXT NOT NULL, " +
+                        "`acidity` INTEGER, " +
+                        "`sweetness` INTEGER, " +
+                        "`bitterness` INTEGER, " +
+                        "`body` INTEGER, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`photoPath` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`recipeId`) REFERENCES `vietnamese_drip_recipes`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vietnamese_drip_notes_recipeId` ON `vietnamese_drip_notes` (`recipeId`)")
             }
         }
     }

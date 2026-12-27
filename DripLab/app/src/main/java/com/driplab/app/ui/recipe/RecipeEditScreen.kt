@@ -476,6 +476,7 @@ private fun methodLabel(method: BrewMethod): String = when (method) {
     BrewMethod.MOKA_POT -> "摩卡"
     BrewMethod.COLD_BREW -> "冷萃"
     BrewMethod.SIPHON -> "虹吸"
+    BrewMethod.VIETNAM_DRIP -> "越南滴滤"
 }
 
 private fun phaseLabel(phase: BrewPhase): String = when (phase) {

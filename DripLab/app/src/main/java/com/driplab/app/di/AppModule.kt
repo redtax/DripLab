@@ -7,16 +7,23 @@ import com.driplab.app.core.database.dao.BrewNoteDao
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
+import com.driplab.app.core.database.dao.VietnameseDripNoteDao
+import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.data.FrenchPressPresetInitializer
 import com.driplab.app.data.PresetRecipeInitializer
+import com.driplab.app.data.VietnameseDripPresetInitializer
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
 import com.driplab.app.data.repository.FrenchPressNoteRepositoryImpl
 import com.driplab.app.data.repository.FrenchPressRecipeRepositoryImpl
 import com.driplab.app.data.repository.RecipeRepositoryImpl
+import com.driplab.app.data.repository.VietnameseDripNoteRepositoryImpl
+import com.driplab.app.data.repository.VietnameseDripRecipeRepositoryImpl
 import com.driplab.app.domain.repository.BrewNoteRepository
 import com.driplab.app.domain.repository.FrenchPressNoteRepository
 import com.driplab.app.domain.repository.FrenchPressRecipeRepository
 import com.driplab.app.domain.repository.RecipeRepository
+import com.driplab.app.domain.repository.VietnameseDripNoteRepository
+import com.driplab.app.domain.repository.VietnameseDripRecipeRepository
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import dagger.Module
@@ -35,7 +42,8 @@ object AppModule {
     fun provideDatabase(
         @ApplicationContext context: Context,
         presetInitializer: PresetRecipeInitializer,
-        frenchPressPresetInitializer: FrenchPressPresetInitializer
+        frenchPressPresetInitializer: FrenchPressPresetInitializer,
+        vietnameseDripPresetInitializer: VietnameseDripPresetInitializer
     ): DripLabDatabase {
         val db = Room.databaseBuilder(
             context,
@@ -46,10 +54,12 @@ object AppModule {
             DripLabDatabase.MIGRATION_5_6,
             DripLabDatabase.MIGRATION_6_7,
             DripLabDatabase.MIGRATION_7_8,
-            DripLabDatabase.MIGRATION_8_9
+            DripLabDatabase.MIGRATION_8_9,
+            DripLabDatabase.MIGRATION_9_10
         ).build()
         presetInitializer.initialize(db)
         frenchPressPresetInitializer.initialize(db)
+        vietnameseDripPresetInitializer.initialize(db)
         return db
     }
 
@@ -71,6 +81,16 @@ object AppModule {
     @Provides
     fun provideFrenchPressNoteDao(database: DripLabDatabase): FrenchPressNoteDao {
         return database.frenchPressNoteDao()
+    }
+
+    @Provides
+    fun provideVietnameseDripRecipeDao(database: DripLabDatabase): VietnameseDripRecipeDao {
+        return database.vietnameseDripRecipeDao()
+    }
+
+    @Provides
+    fun provideVietnameseDripNoteDao(database: DripLabDatabase): VietnameseDripNoteDao {
+        return database.vietnameseDripNoteDao()
     }
 
     @Provides
@@ -100,6 +120,18 @@ object AppModule {
     @Provides
     @Singleton
     fun provideFrenchPressNoteRepository(impl: FrenchPressNoteRepositoryImpl): FrenchPressNoteRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun provideVietnameseDripRecipeRepository(impl: VietnameseDripRecipeRepositoryImpl): VietnameseDripRecipeRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun provideVietnameseDripNoteRepository(impl: VietnameseDripNoteRepositoryImpl): VietnameseDripNoteRepository {
         return impl
     }
 }

@@ -72,7 +72,8 @@ import java.io.File
 @Composable
 fun NoteScreen(
     viewModel: NoteViewModel = hiltViewModel(),
-    onEditFrenchPressNote: (Long) -> Unit = {}
+    onEditFrenchPressNote: (Long) -> Unit = {},
+    onEditVietnameseDripNote: (Long) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -216,10 +217,10 @@ fun NoteScreen(
                                     entry = row.entry,
                                     highlighted = row.highlighted,
                                     onEdit = {
-                                        if (row.entry.method == BrewMethod.FRENCH_PRESS) {
-                                            onEditFrenchPressNote(row.entry.id)
-                                        } else {
-                                            row.entry.pourOver?.let { viewModel.showEditDialog(it) }
+                                        when (row.entry.method) {
+                                            BrewMethod.FRENCH_PRESS -> onEditFrenchPressNote(row.entry.id)
+                                            BrewMethod.VIETNAM_DRIP -> onEditVietnameseDripNote(row.entry.id)
+                                            else -> row.entry.pourOver?.let { viewModel.showEditDialog(it) }
                                         }
                                     },
                                     onDelete = { viewModel.requestDelete(row.entry) }
@@ -336,8 +337,17 @@ private fun TimelineNoteCard(
     onDelete: () -> Unit
 ) {
     val isFrenchPress = entry.method == BrewMethod.FRENCH_PRESS
-    val badgeColor = if (isFrenchPress) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-    val badgeText = if (isFrenchPress) "法压壶" else "手冲"
+    val isVietnamese = entry.method == BrewMethod.VIETNAM_DRIP
+    val badgeColor = when {
+        isFrenchPress -> MaterialTheme.colorScheme.tertiary
+        isVietnamese -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val badgeText = when {
+        isFrenchPress -> "法压壶"
+        isVietnamese -> "越南滴滤"
+        else -> "手冲"
+    }
     val photoBitmap = remember(entry.photoPath) {
         entry.photoPath.takeIf { it.isNotBlank() && File(it).exists() }?.let { BitmapFactory.decodeFile(it) }
     }
@@ -359,14 +369,14 @@ private fun TimelineNoteCard(
             // 卡片左侧方式标签
             Box(
                 modifier = Modifier
-                    .width(44.dp)
+                    .width(52.dp)
                     .background(badgeColor.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = badgeText,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = badgeColor
                 )
@@ -403,7 +413,22 @@ private fun TimelineNoteCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                if (isFrenchPress) {
+                if (isVietnamese) {
+                    val note = entry.vietnameseDrip
+                    if (note != null) {
+                        Text(
+                            text = "${note.style} · ${formatWeight(note.coffeeWeight)}g · 注水${note.totalWaterGrams}g · 炼乳${note.condensedMilkGrams}g",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "闷蒸 ${FrenchPressRecipeFormatManager.formatDuration(note.actualBloomSeconds)} · 注满 ${FrenchPressRecipeFormatManager.formatDuration(note.actualFillSeconds)} · 总用时 ${FrenchPressRecipeFormatManager.formatDuration(note.totalSeconds)}" +
+                                (note.actualYieldMl?.let { " · 出液 ${it}ml" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (isFrenchPress) {
                     val note = entry.frenchPress
                     if (note != null) {
                         Text(

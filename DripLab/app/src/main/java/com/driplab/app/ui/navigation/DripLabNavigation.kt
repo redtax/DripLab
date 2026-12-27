@@ -28,3 +28,8 @@ const val ROUTE_FRENCH_PRESS_BREW = "french_press_brew"
 const val ROUTE_FRENCH_PRESS_RECIPES = "french_press_recipes"
 const val ROUTE_FRENCH_PRESS_RECIPE_EDIT = "french_press_recipe_edit/{recipeId}?importedJson={importedJson}"
 const val ROUTE_FRENCH_PRESS_NOTE_EDIT = "french_press_note_edit/{noteId}"
+
+const val ROUTE_VIETNAM_DRIP_BREW = "vietnamese_drip_brew"
+const val ROUTE_VIETNAM_DRIP_RECIPES = "vietnamese_drip_recipes"
+const val ROUTE_VIETNAM_DRIP_RECIPE_EDIT = "vietnamese_drip_recipe_edit/{recipeId}?importedJson={importedJson}"
+const val ROUTE_VIETNAM_DRIP_NOTE_EDIT = "vietnamese_drip_note_edit/{noteId}"

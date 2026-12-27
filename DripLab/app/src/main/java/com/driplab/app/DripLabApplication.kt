@@ -6,6 +6,8 @@ import android.util.Log
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
+import com.driplab.app.core.database.dao.VietnameseDripNoteDao
+import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.core.recipe.RecipeBackupManager
 import com.driplab.app.core.theme.ThemeManager
 import dagger.hilt.android.HiltAndroidApp
@@ -30,6 +32,12 @@ class DripLabApplication : Application() {
     lateinit var frenchPressNoteDao: FrenchPressNoteDao
 
     @Inject
+    lateinit var vietnameseDripRecipeDao: VietnameseDripRecipeDao
+
+    @Inject
+    lateinit var vietnameseDripNoteDao: VietnameseDripNoteDao
+
+    @Inject
     lateinit var themeManager: ThemeManager
 
     override fun onCreate() {
@@ -37,7 +45,13 @@ class DripLabApplication : Application() {
         if (backupManager.hasBackup()) {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    backupManager.restoreTo(recipeDao, frenchPressRecipeDao, frenchPressNoteDao)
+                    backupManager.restoreTo(
+                        recipeDao,
+                        frenchPressRecipeDao,
+                        frenchPressNoteDao,
+                        vietnameseDripRecipeDao,
+                        vietnameseDripNoteDao
+                    )
                     Log.i("DripLab", "Restore check completed (user data preserved, only missing data restored)")
                     // v1.0.9 修复：仅当 SharedPreferences 为空（首装）时从 driplab_backup.json 恢复 settings
                     // 避免旧备份覆盖用户当前设置，导致每次重启提示模式被重置为 SILENT

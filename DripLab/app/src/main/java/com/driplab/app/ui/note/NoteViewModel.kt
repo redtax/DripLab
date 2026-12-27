@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
 import com.driplab.app.data.repository.FrenchPressNoteRepositoryImpl
+import com.driplab.app.data.repository.VietnameseDripNoteRepositoryImpl
 import com.driplab.app.domain.model.BrewMethod
 import com.driplab.app.domain.model.BrewNote
 import com.driplab.app.domain.model.FrenchPressNote
+import com.driplab.app.domain.model.VietnameseDripNote
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +34,8 @@ data class NoteUiState(
 @HiltViewModel
 class NoteViewModel @Inject constructor(
     private val brewNoteRepository: BrewNoteRepositoryImpl,
-    private val frenchPressNoteRepository: FrenchPressNoteRepositoryImpl
+    private val frenchPressNoteRepository: FrenchPressNoteRepositoryImpl,
+    private val vietnameseDripNoteRepository: VietnameseDripNoteRepositoryImpl
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NoteUiState())
@@ -44,11 +47,12 @@ class NoteViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 brewNoteRepository.observeAllNotes(),
-                frenchPressNoteRepository.observeNotes()
-            ) { pourOver, frenchPress ->
-                pourOver to frenchPress
-            }.collect { (pourOver, frenchPress) ->
-                val entries = buildEntries(pourOver, frenchPress)
+                frenchPressNoteRepository.observeNotes(),
+                vietnameseDripNoteRepository.observeNotes()
+            ) { pourOver, frenchPress, vietnameseDrip ->
+                Triple(pourOver, frenchPress, vietnameseDrip)
+            }.collect { (pourOver, frenchPress, vietnameseDrip) ->
+                val entries = buildEntries(pourOver, frenchPress, vietnameseDrip)
                 val state = _uiState.value
                 val query = state.searchQuery
                 val matches = if (query.isBlank()) {
@@ -76,7 +80,8 @@ class NoteViewModel @Inject constructor(
 
     private fun buildEntries(
         pourOver: List<BrewNote>,
-        frenchPress: List<FrenchPressNote>
+        frenchPress: List<FrenchPressNote>,
+        vietnameseDrip: List<VietnameseDripNote>
     ): List<TimelineEntry> {
         val hp = pourOver.map { note ->
             TimelineEntry(
@@ -116,7 +121,26 @@ class NoteViewModel @Inject constructor(
                 frenchPress = note
             )
         }
-        return (hp + fp).sortedByDescending { it.brewDate }
+        val vn = vietnameseDrip.map { note ->
+            TimelineEntry(
+                key = "VIETNAM_DRIP_${note.id}",
+                id = note.id,
+                method = BrewMethod.VIETNAM_DRIP,
+                recipeName = note.recipeName,
+                brewDate = note.brewDate,
+                totalSeconds = note.totalSeconds,
+                rating = note.rating,
+                review = note.review,
+                notes = note.notes,
+                photoPath = note.photoPath,
+                acidity = note.acidity,
+                sweetness = note.sweetness,
+                bitterness = note.bitterness,
+                body = note.body,
+                vietnameseDrip = note
+            )
+        }
+        return (hp + fp + vn).sortedByDescending { it.brewDate }
     }
 
     private fun matchesQuery(entry: TimelineEntry, query: String): Boolean {
@@ -210,6 +234,7 @@ class NoteViewModel @Inject constructor(
         viewModelScope.launch {
             when (target.method) {
                 BrewMethod.FRENCH_PRESS -> frenchPressNoteRepository.deleteNote(target.id)
+                BrewMethod.VIETNAM_DRIP -> vietnameseDripNoteRepository.deleteNote(target.id)
                 else -> brewNoteRepository.deleteNote(target.id)
             }
             _uiState.value = _uiState.value.copy(deleteTarget = null, toastMessage = "笔记已删除")

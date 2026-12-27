@@ -57,12 +57,12 @@ data class MethodCard(
 private val methodCards = listOf(
     MethodCard(BrewMethod.POUR_OVER.displayName, true, Icons.Default.WaterDrop, BrewMethod.POUR_OVER),
     MethodCard(BrewMethod.FRENCH_PRESS.displayName, true, Icons.Default.CoffeeMaker, BrewMethod.FRENCH_PRESS),
+    MethodCard(BrewMethod.VIETNAM_DRIP.displayName, true, Icons.Default.EmojiFoodBeverage, BrewMethod.VIETNAM_DRIP),
     MethodCard(BrewMethod.AERO_PRESS.displayName, false, Icons.Default.Coffee, BrewMethod.AERO_PRESS),
     MethodCard(BrewMethod.MOKA_POT.displayName, false, Icons.Default.Star, BrewMethod.MOKA_POT),
     MethodCard(BrewMethod.COLD_BREW.displayName, false, Icons.Default.AcUnit, BrewMethod.COLD_BREW),
     MethodCard(BrewMethod.SIPHON.displayName, false, Icons.Default.Science, BrewMethod.SIPHON),
-    MethodCard(BrewMethod.ESPRESSO.displayName, false, Icons.Default.LocalCafe, BrewMethod.ESPRESSO),
-    MethodCard("越南滴滤", false, Icons.Default.EmojiFoodBeverage, null)
+    MethodCard(BrewMethod.ESPRESSO.displayName, false, Icons.Default.LocalCafe, BrewMethod.ESPRESSO)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

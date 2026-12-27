@@ -6,10 +6,14 @@ import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.RecipeWithSteps
+import com.driplab.app.core.database.dao.VietnameseDripNoteDao
+import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.core.database.entity.FrenchPressNoteEntity
 import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
+import com.driplab.app.core.database.entity.VietnameseDripNoteEntity
+import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,13 +24,62 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class BackupData(
-    val version: Int = 4,
-    val appVersion: String = "1.1.02",
+    val version: Int = 5,
+    val appVersion: String = "1.1.03",
     val recipes: List<BackupRecipe> = emptyList(),
     val settings: BackupSettings = BackupSettings(),
     // v1.1.02 新增：可空以兼容旧版备份 JSON
     val frenchPressRecipes: List<BackupFrenchPressRecipe>? = null,
-    val frenchPressNotes: List<BackupFrenchPressNote>? = null
+    val frenchPressNotes: List<BackupFrenchPressNote>? = null,
+    // v1.1.03 新增：越南滴滤配方与笔记
+    val vietnameseDripRecipes: List<BackupVietnameseDripRecipe>? = null,
+    val vietnameseDripNotes: List<BackupVietnameseDripNote>? = null
+)
+
+data class BackupVietnameseDripRecipe(
+    val name: String,
+    val style: String? = null,
+    val equipment: String? = null,
+    val beanSuggestion: String? = null,
+    val roastLevel: String? = null,
+    val flavorTags: String? = null,
+    val coffeeWeight: Float = 15f,
+    val waterRatio: String = "1:8.7",
+    val totalWaterGrams: Int = 130,
+    val targetYieldMinMl: Int = 90,
+    val targetYieldMaxMl: Int = 100,
+    val grindSize: String? = null,
+    val condensedMilkGrams: Int = 20,
+    val iceNote: String? = null,
+    val toppingNote: String? = null,
+    val waterTempMin: Int = 93,
+    val waterTempMax: Int = 95,
+    val bloomSeconds: Int = 30,
+    val fillSeconds: Int = 60,
+    val totalMinSeconds: Int = 300,
+    val totalMaxSeconds: Int = 420,
+    val preparation: String? = null
+)
+
+data class BackupVietnameseDripNote(
+    val recipeName: String = "",
+    val style: String? = null,
+    val coffeeWeight: Float = 0f,
+    val totalWaterGrams: Int = 0,
+    val condensedMilkGrams: Int = 0,
+    val grindSize: String? = null,
+    val actualBloomSeconds: Int = 0,
+    val actualFillSeconds: Int = 0,
+    val totalSeconds: Int = 0,
+    val actualYieldMl: Int? = null,
+    val brewDate: Long = System.currentTimeMillis(),
+    val rating: Int = 0,
+    val review: String? = null,
+    val acidity: Int? = null,
+    val sweetness: Int? = null,
+    val bitterness: Int? = null,
+    val body: Int? = null,
+    val notes: String? = null
 )
 
 data class BackupFrenchPressRecipe(
@@ -117,20 +170,33 @@ class RecipeBackupManager @Inject constructor(
     suspend fun backup(
         recipeDao: RecipeDao,
         frenchPressRecipeDao: FrenchPressRecipeDao? = null,
-        frenchPressNoteDao: FrenchPressNoteDao? = null
+        frenchPressNoteDao: FrenchPressNoteDao? = null,
+        vietnameseDripRecipeDao: VietnameseDripRecipeDao? = null,
+        vietnameseDripNoteDao: VietnameseDripNoteDao? = null
     ) = withContext(Dispatchers.IO) {
         try {
             val allRecipes = getAllNonDefaultRecipes(recipeDao)
             val settings = loadCurrentSettings()
+            val existingBackup = readExistingBackup()
             val fpRecipes = if (frenchPressRecipeDao != null) {
                 frenchPressRecipeDao.getAllRecipesOnce().filter { !it.isDefault }.map { it.toBackup() }
             } else {
-                readExistingBackup()?.frenchPressRecipes
+                existingBackup?.frenchPressRecipes
             }
             val fpNotes = if (frenchPressNoteDao != null) {
                 frenchPressNoteDao.getAllNotesOnce().map { it.toBackup() }
             } else {
-                readExistingBackup()?.frenchPressNotes
+                existingBackup?.frenchPressNotes
+            }
+            val vnRecipes = if (vietnameseDripRecipeDao != null) {
+                vietnameseDripRecipeDao.getAllRecipesOnce().filter { !it.isDefault }.map { it.toBackup() }
+            } else {
+                existingBackup?.vietnameseDripRecipes
+            }
+            val vnNotes = if (vietnameseDripNoteDao != null) {
+                vietnameseDripNoteDao.getAllNotesOnce().map { it.toBackup() }
+            } else {
+                existingBackup?.vietnameseDripNotes
             }
             val data = BackupData(
                 recipes = allRecipes.map { (recipe, steps) ->
@@ -162,7 +228,9 @@ class RecipeBackupManager @Inject constructor(
                 },
                 settings = settings,
                 frenchPressRecipes = fpRecipes,
-                frenchPressNotes = fpNotes
+                frenchPressNotes = fpNotes,
+                vietnameseDripRecipes = vnRecipes,
+                vietnameseDripNotes = vnNotes
             )
             val json = gson.toJson(data)
             backupFile.writeText(json)
@@ -185,7 +253,9 @@ class RecipeBackupManager @Inject constructor(
     suspend fun restoreTo(
         recipeDao: RecipeDao,
         frenchPressRecipeDao: FrenchPressRecipeDao? = null,
-        frenchPressNoteDao: FrenchPressNoteDao? = null
+        frenchPressNoteDao: FrenchPressNoteDao? = null,
+        vietnameseDripRecipeDao: VietnameseDripRecipeDao? = null,
+        vietnameseDripNoteDao: VietnameseDripNoteDao? = null
     ) = withContext(Dispatchers.IO) {
         try {
             if (!backupFile.exists()) {
@@ -241,6 +311,26 @@ class RecipeBackupManager @Inject constructor(
                         frenchPressNoteDao.insertNote(backup.toEntity())
                     }
                     Log.i(TAG, "Restored ${data.frenchPressNotes.size} french press notes from backup")
+                }
+            }
+
+            // 越南滴滤配方：仅当本机没有用户自定义越南滴滤配方时恢复
+            if (vietnameseDripRecipeDao != null && !data.vietnameseDripRecipes.isNullOrEmpty()) {
+                if (vietnameseDripRecipeDao.countUserRecipes() == 0) {
+                    data.vietnameseDripRecipes.forEach { backup ->
+                        vietnameseDripRecipeDao.insertRecipe(backup.toEntity())
+                    }
+                    Log.i(TAG, "Restored ${data.vietnameseDripRecipes.size} vietnamese drip recipes from backup")
+                }
+            }
+
+            // 越南滴滤笔记：仅当本机没有越南滴滤笔记时恢复，照片不打包进 JSON
+            if (vietnameseDripNoteDao != null && !data.vietnameseDripNotes.isNullOrEmpty()) {
+                if (vietnameseDripNoteDao.getAllNotesOnce().isEmpty()) {
+                    data.vietnameseDripNotes.forEach { backup ->
+                        vietnameseDripNoteDao.insertNote(backup.toEntity())
+                    }
+                    Log.i(TAG, "Restored ${data.vietnameseDripNotes.size} vietnamese drip notes from backup")
                 }
             }
         } catch (e: Exception) {
@@ -333,6 +423,101 @@ class RecipeBackupManager @Inject constructor(
         actualSteepSeconds = actualSteepSeconds,
         pressActualSeconds = pressActualSeconds,
         totalSeconds = totalSeconds,
+        brewDate = brewDate,
+        rating = rating,
+        review = review.orEmpty(),
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes.orEmpty(),
+        photoPath = ""
+    )
+
+    private fun VietnameseDripRecipeEntity.toBackup() = BackupVietnameseDripRecipe(
+        name = name,
+        style = style,
+        equipment = equipment,
+        beanSuggestion = beanSuggestion,
+        roastLevel = roastLevel,
+        flavorTags = flavorTags,
+        coffeeWeight = coffeeWeight,
+        waterRatio = waterRatio,
+        totalWaterGrams = totalWaterGrams,
+        targetYieldMinMl = targetYieldMinMl,
+        targetYieldMaxMl = targetYieldMaxMl,
+        grindSize = grindSize,
+        condensedMilkGrams = condensedMilkGrams,
+        iceNote = iceNote,
+        toppingNote = toppingNote,
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        bloomSeconds = bloomSeconds,
+        fillSeconds = fillSeconds,
+        totalMinSeconds = totalMinSeconds,
+        totalMaxSeconds = totalMaxSeconds,
+        preparation = preparation
+    )
+
+    private fun BackupVietnameseDripRecipe.toEntity() = VietnameseDripRecipeEntity(
+        name = name,
+        style = style.orEmpty().ifBlank { "热萃冰饮" },
+        equipment = equipment.orEmpty(),
+        beanSuggestion = beanSuggestion.orEmpty(),
+        roastLevel = roastLevel.orEmpty(),
+        flavorTags = flavorTags.orEmpty(),
+        coffeeWeight = coffeeWeight,
+        waterRatio = waterRatio,
+        totalWaterGrams = totalWaterGrams,
+        targetYieldMinMl = targetYieldMinMl,
+        targetYieldMaxMl = targetYieldMaxMl,
+        grindSize = grindSize.orEmpty(),
+        condensedMilkGrams = condensedMilkGrams,
+        iceNote = iceNote.orEmpty(),
+        toppingNote = toppingNote.orEmpty(),
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        bloomSeconds = bloomSeconds,
+        fillSeconds = fillSeconds,
+        totalMinSeconds = totalMinSeconds,
+        totalMaxSeconds = totalMaxSeconds,
+        preparation = preparation.orEmpty(),
+        isDefault = false
+    )
+
+    private fun VietnameseDripNoteEntity.toBackup() = BackupVietnameseDripNote(
+        recipeName = recipeName,
+        style = style,
+        coffeeWeight = coffeeWeight,
+        totalWaterGrams = totalWaterGrams,
+        condensedMilkGrams = condensedMilkGrams,
+        grindSize = grindSize,
+        actualBloomSeconds = actualBloomSeconds,
+        actualFillSeconds = actualFillSeconds,
+        totalSeconds = totalSeconds,
+        actualYieldMl = actualYieldMl,
+        brewDate = brewDate,
+        rating = rating,
+        review = review,
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes
+    )
+
+    private fun BackupVietnameseDripNote.toEntity() = VietnameseDripNoteEntity(
+        recipeId = null,
+        recipeName = recipeName,
+        style = style.orEmpty(),
+        coffeeWeight = coffeeWeight,
+        totalWaterGrams = totalWaterGrams,
+        condensedMilkGrams = condensedMilkGrams,
+        grindSize = grindSize.orEmpty(),
+        actualBloomSeconds = actualBloomSeconds,
+        actualFillSeconds = actualFillSeconds,
+        totalSeconds = totalSeconds,
+        actualYieldMl = actualYieldMl,
         brewDate = brewDate,
         rating = rating,
         review = review.orEmpty(),

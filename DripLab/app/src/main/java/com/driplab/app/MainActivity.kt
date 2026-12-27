@@ -34,6 +34,10 @@ import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_BREW
 import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_NOTE_EDIT
 import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_RECIPES
 import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_RECIPE_EDIT
+import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_BREW
+import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_NOTE_EDIT
+import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_RECIPES
+import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_RECIPE_EDIT
 import com.driplab.app.ui.navigation.Screen
 import com.driplab.app.ui.navigation.bottomNavItems
 import com.driplab.app.ui.note.NoteScreen
@@ -41,6 +45,10 @@ import com.driplab.app.ui.pourover.PourOverScreen
 import com.driplab.app.ui.recipe.RecipeEditScreen
 import com.driplab.app.ui.recipe.RecipeScreen
 import com.driplab.app.ui.settings.SettingsScreen
+import com.driplab.app.ui.vietnamdrip.VietnameseDripBrewScreen
+import com.driplab.app.ui.vietnamdrip.VietnameseDripNoteEditScreen
+import com.driplab.app.ui.vietnamdrip.VietnameseDripRecipeEditScreen
+import com.driplab.app.ui.vietnamdrip.VietnameseDripRecipeScreen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -84,11 +92,17 @@ fun DripLabApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    fun recipeRouteFor(method: BrewMethod): String =
-        if (method == BrewMethod.FRENCH_PRESS) ROUTE_FRENCH_PRESS_RECIPES else Screen.Recipe.route
+    fun recipeRouteFor(method: BrewMethod): String = when (method) {
+        BrewMethod.FRENCH_PRESS -> ROUTE_FRENCH_PRESS_RECIPES
+        BrewMethod.VIETNAM_DRIP -> ROUTE_VIETNAM_DRIP_RECIPES
+        else -> Screen.Recipe.route
+    }
 
-    fun brewRouteFor(method: BrewMethod): String =
-        if (method == BrewMethod.FRENCH_PRESS) ROUTE_FRENCH_PRESS_BREW else Screen.Brew.route
+    fun brewRouteFor(method: BrewMethod): String = when (method) {
+        BrewMethod.FRENCH_PRESS -> ROUTE_FRENCH_PRESS_BREW
+        BrewMethod.VIETNAM_DRIP -> ROUTE_VIETNAM_DRIP_BREW
+        else -> Screen.Brew.route
+    }
 
     Scaffold(
         bottomBar = {
@@ -96,9 +110,11 @@ fun DripLabApp(
                 bottomNavItems.forEach { screen ->
                     val selected = when (screen.route) {
                         Screen.Recipe.route -> currentRoute == Screen.Recipe.route ||
-                            currentRoute == ROUTE_FRENCH_PRESS_RECIPES
+                            currentRoute == ROUTE_FRENCH_PRESS_RECIPES ||
+                            currentRoute == ROUTE_VIETNAM_DRIP_RECIPES
                         Screen.Brew.route -> currentRoute == Screen.Brew.route ||
-                            currentRoute == ROUTE_FRENCH_PRESS_BREW
+                            currentRoute == ROUTE_FRENCH_PRESS_BREW ||
+                            currentRoute == ROUTE_VIETNAM_DRIP_BREW
                         else -> currentRoute == screen.route
                     }
                     NavigationBarItem(
@@ -190,6 +206,45 @@ fun DripLabApp(
                     onOpenRecipeLibrary = { navController.navigate(ROUTE_FRENCH_PRESS_RECIPES) }
                 )
             }
+            composable(ROUTE_VIETNAM_DRIP_BREW) {
+                VietnameseDripBrewScreen(
+                    onOpenRecipeLibrary = { navController.navigate(ROUTE_VIETNAM_DRIP_RECIPES) }
+                )
+            }
+            composable(ROUTE_VIETNAM_DRIP_RECIPES) {
+                VietnameseDripRecipeScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditRecipe = { recipeId -> navController.navigate("vietnamese_drip_recipe_edit/$recipeId") },
+                    onEditImported = { json -> navController.navigate("vietnamese_drip_recipe_edit/0?importedJson=${Uri.encode(json)}") }
+                )
+            }
+            composable(
+                ROUTE_VIETNAM_DRIP_RECIPE_EDIT,
+                arguments = listOf(
+                    navArgument("recipeId") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("importedJson") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
+                val recipeId = backStackEntry.arguments?.getLong("recipeId") ?: 0L
+                val importedJson = backStackEntry.arguments?.getString("importedJson")
+                VietnameseDripRecipeEditScreen(
+                    recipeId = recipeId,
+                    importedJson = importedJson,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                ROUTE_VIETNAM_DRIP_NOTE_EDIT,
+                arguments = listOf(
+                    navArgument("noteId") { type = NavType.LongType; defaultValue = 0L }
+                )
+            ) { backStackEntry ->
+                val noteId = backStackEntry.arguments?.getLong("noteId") ?: 0L
+                VietnameseDripNoteEditScreen(
+                    noteId = noteId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
             composable(ROUTE_FRENCH_PRESS_RECIPES) {
                 FrenchPressRecipeScreen(
                     onBack = { navController.popBackStack() },
@@ -228,6 +283,9 @@ fun DripLabApp(
                 NoteScreen(
                     onEditFrenchPressNote = { noteId ->
                         navController.navigate("french_press_note_edit/$noteId")
+                    },
+                    onEditVietnameseDripNote = { noteId ->
+                        navController.navigate("vietnamese_drip_note_edit/$noteId")
                     }
                 )
             }

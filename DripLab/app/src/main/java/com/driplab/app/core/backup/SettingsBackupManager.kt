@@ -6,6 +6,8 @@ import android.util.Log
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
+import com.driplab.app.core.database.dao.VietnameseDripNoteDao
+import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.core.recipe.BackupData
 import com.driplab.app.core.recipe.RecipeBackupManager
 import com.driplab.app.core.theme.ThemeManager
@@ -22,7 +24,9 @@ class SettingsBackupManager @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val recipeBackupManager: RecipeBackupManager,
     private val frenchPressRecipeDao: FrenchPressRecipeDao,
-    private val frenchPressNoteDao: FrenchPressNoteDao
+    private val frenchPressNoteDao: FrenchPressNoteDao,
+    private val vietnameseDripRecipeDao: VietnameseDripRecipeDao,
+    private val vietnameseDripNoteDao: VietnameseDripNoteDao
 ) {
     companion object {
         private const val TAG = "DripLab"
@@ -33,7 +37,13 @@ class SettingsBackupManager @Inject constructor(
     private val gson = Gson()
 
     suspend fun exportData(recipeDao: RecipeDao): File = withContext(Dispatchers.IO) {
-        recipeBackupManager.backup(recipeDao, frenchPressRecipeDao, frenchPressNoteDao)
+        recipeBackupManager.backup(
+            recipeDao,
+            frenchPressRecipeDao,
+            frenchPressNoteDao,
+            vietnameseDripRecipeDao,
+            vietnameseDripNoteDao
+        )
         val sourceFile = File(appContext.filesDir, "driplab_backup.json")
         val exportFile = File(appContext.cacheDir, "${EXPORT_FILE_PREFIX}${System.currentTimeMillis()}$EXPORT_FILE_SUFFIX")
         sourceFile.copyTo(exportFile, overwrite = true)
@@ -59,14 +69,21 @@ class SettingsBackupManager @Inject constructor(
 
             val existingRecipes = recipeDao.getAllRecipesWithStepsOnce()
             val hasUserRecipes = existingRecipes.any { !it.recipe.isDefault }
-            recipeBackupManager.restoreTo(recipeDao, frenchPressRecipeDao, frenchPressNoteDao)
+            recipeBackupManager.restoreTo(
+                recipeDao,
+                frenchPressRecipeDao,
+                frenchPressNoteDao,
+                vietnameseDripRecipeDao,
+                vietnameseDripNoteDao
+            )
             val recipeRestored = !hasUserRecipes
 
             val summary = ImportSummary(
                 settingsRestored = true,
                 recipeCount = data.recipes.count { it.method == "POUR_OVER" },
                 recipesRestored = recipeRestored,
-                frenchPressRecipeCount = data.frenchPressRecipes?.size ?: 0
+                frenchPressRecipeCount = data.frenchPressRecipes?.size ?: 0,
+                vietnameseDripRecipeCount = data.vietnameseDripRecipes?.size ?: 0
             )
             Log.i(TAG, "Import completed: $summary")
             Result.success(summary)
@@ -81,5 +98,6 @@ data class ImportSummary(
     val settingsRestored: Boolean,
     val recipeCount: Int,
     val recipesRestored: Boolean,
-    val frenchPressRecipeCount: Int = 0
+    val frenchPressRecipeCount: Int = 0,
+    val vietnameseDripRecipeCount: Int = 0
 )
