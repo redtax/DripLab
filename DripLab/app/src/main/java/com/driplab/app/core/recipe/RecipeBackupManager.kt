@@ -4,12 +4,16 @@ import android.content.Context
 import android.util.Log
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
+import com.driplab.app.core.database.dao.MokaPotNoteDao
+import com.driplab.app.core.database.dao.MokaPotRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.RecipeWithSteps
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.core.database.entity.FrenchPressNoteEntity
 import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
+import com.driplab.app.core.database.entity.MokaPotNoteEntity
+import com.driplab.app.core.database.entity.MokaPotRecipeEntity
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
 import com.driplab.app.core.database.entity.VietnameseDripNoteEntity
@@ -24,8 +28,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class BackupData(
-    val version: Int = 5,
-    val appVersion: String = "1.1.03",
+    val version: Int = 6,
+    val appVersion: String = "1.1.06",
     val recipes: List<BackupRecipe> = emptyList(),
     val settings: BackupSettings = BackupSettings(),
     // v1.1.02 新增：可空以兼容旧版备份 JSON
@@ -33,7 +37,50 @@ data class BackupData(
     val frenchPressNotes: List<BackupFrenchPressNote>? = null,
     // v1.1.03 新增：越南滴滤配方与笔记
     val vietnameseDripRecipes: List<BackupVietnameseDripRecipe>? = null,
-    val vietnameseDripNotes: List<BackupVietnameseDripNote>? = null
+    val vietnameseDripNotes: List<BackupVietnameseDripNote>? = null,
+    // v1.1.06 新增：摩卡壶配方与笔记
+    val mokaPotRecipes: List<BackupMokaPotRecipe>? = null,
+    val mokaPotNotes: List<BackupMokaPotNote>? = null
+)
+
+data class BackupMokaPotRecipe(
+    val name: String,
+    val equipment: String? = null,
+    val beanSuggestion: String? = null,
+    val roastLevel: String? = null,
+    val flavorTags: String? = null,
+    val coffeeWeight: Float = 17f,
+    val grindSize: String? = null,
+    val waterTempMin: Int = 60,
+    val waterTempMax: Int = 70,
+    val targetYieldMinMl: Int = 90,
+    val targetYieldMaxMl: Int = 105,
+    val heatSource: String? = null,
+    val waterLevelNote: String? = null,
+    val preparation: String? = null
+)
+
+data class BackupMokaPotNote(
+    val recipeName: String = "",
+    val coffeeWeight: Float = 0f,
+    val grindSize: String? = null,
+    val waterTempMin: Int = 0,
+    val waterTempMax: Int = 0,
+    val targetYieldMinMl: Int = 0,
+    val targetYieldMaxMl: Int = 0,
+    val actualYieldMl: Int? = null,
+    val heatingSeconds: Int = 0,
+    val flowingSeconds: Int = 0,
+    val coolingSeconds: Int = 0,
+    val totalSeconds: Int = 0,
+    val brewDate: Long = System.currentTimeMillis(),
+    val rating: Int = 0,
+    val review: String? = null,
+    val acidity: Int? = null,
+    val sweetness: Int? = null,
+    val bitterness: Int? = null,
+    val body: Int? = null,
+    val notes: String? = null
 )
 
 data class BackupVietnameseDripRecipe(
@@ -172,7 +219,9 @@ class RecipeBackupManager @Inject constructor(
         frenchPressRecipeDao: FrenchPressRecipeDao? = null,
         frenchPressNoteDao: FrenchPressNoteDao? = null,
         vietnameseDripRecipeDao: VietnameseDripRecipeDao? = null,
-        vietnameseDripNoteDao: VietnameseDripNoteDao? = null
+        vietnameseDripNoteDao: VietnameseDripNoteDao? = null,
+        mokaPotRecipeDao: MokaPotRecipeDao? = null,
+        mokaPotNoteDao: MokaPotNoteDao? = null
     ) = withContext(Dispatchers.IO) {
         try {
             val allRecipes = getAllNonDefaultRecipes(recipeDao)
@@ -197,6 +246,16 @@ class RecipeBackupManager @Inject constructor(
                 vietnameseDripNoteDao.getAllNotesOnce().map { it.toBackup() }
             } else {
                 existingBackup?.vietnameseDripNotes
+            }
+            val mkRecipes = if (mokaPotRecipeDao != null) {
+                mokaPotRecipeDao.getAllRecipesOnce().filter { !it.isDefault }.map { it.toBackup() }
+            } else {
+                existingBackup?.mokaPotRecipes
+            }
+            val mkNotes = if (mokaPotNoteDao != null) {
+                mokaPotNoteDao.getAllNotesOnce().map { it.toBackup() }
+            } else {
+                existingBackup?.mokaPotNotes
             }
             val data = BackupData(
                 recipes = allRecipes.map { (recipe, steps) ->
@@ -230,7 +289,9 @@ class RecipeBackupManager @Inject constructor(
                 frenchPressRecipes = fpRecipes,
                 frenchPressNotes = fpNotes,
                 vietnameseDripRecipes = vnRecipes,
-                vietnameseDripNotes = vnNotes
+                vietnameseDripNotes = vnNotes,
+                mokaPotRecipes = mkRecipes,
+                mokaPotNotes = mkNotes
             )
             val json = gson.toJson(data)
             backupFile.writeText(json)
@@ -255,7 +316,9 @@ class RecipeBackupManager @Inject constructor(
         frenchPressRecipeDao: FrenchPressRecipeDao? = null,
         frenchPressNoteDao: FrenchPressNoteDao? = null,
         vietnameseDripRecipeDao: VietnameseDripRecipeDao? = null,
-        vietnameseDripNoteDao: VietnameseDripNoteDao? = null
+        vietnameseDripNoteDao: VietnameseDripNoteDao? = null,
+        mokaPotRecipeDao: MokaPotRecipeDao? = null,
+        mokaPotNoteDao: MokaPotNoteDao? = null
     ) = withContext(Dispatchers.IO) {
         try {
             if (!backupFile.exists()) {
@@ -331,6 +394,26 @@ class RecipeBackupManager @Inject constructor(
                         vietnameseDripNoteDao.insertNote(backup.toEntity())
                     }
                     Log.i(TAG, "Restored ${data.vietnameseDripNotes.size} vietnamese drip notes from backup")
+                }
+            }
+
+            // 摩卡壶配方：仅当本机没有用户自定义摩卡壶配方时恢复
+            if (mokaPotRecipeDao != null && !data.mokaPotRecipes.isNullOrEmpty()) {
+                if (mokaPotRecipeDao.countUserRecipes() == 0) {
+                    data.mokaPotRecipes.forEach { backup ->
+                        mokaPotRecipeDao.insertRecipe(backup.toEntity())
+                    }
+                    Log.i(TAG, "Restored ${data.mokaPotRecipes.size} moka pot recipes from backup")
+                }
+            }
+
+            // 摩卡壶笔记：仅当本机没有摩卡壶笔记时恢复，照片不打包进 JSON
+            if (mokaPotNoteDao != null && !data.mokaPotNotes.isNullOrEmpty()) {
+                if (mokaPotNoteDao.getAllNotesOnce().isEmpty()) {
+                    data.mokaPotNotes.forEach { backup ->
+                        mokaPotNoteDao.insertNote(backup.toEntity())
+                    }
+                    Log.i(TAG, "Restored ${data.mokaPotNotes.size} moka pot notes from backup")
                 }
             }
         } catch (e: Exception) {
@@ -518,6 +601,89 @@ class RecipeBackupManager @Inject constructor(
         actualFillSeconds = actualFillSeconds,
         totalSeconds = totalSeconds,
         actualYieldMl = actualYieldMl,
+        brewDate = brewDate,
+        rating = rating,
+        review = review.orEmpty(),
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes.orEmpty(),
+        photoPath = ""
+    )
+
+    private fun MokaPotRecipeEntity.toBackup() = BackupMokaPotRecipe(
+        name = name,
+        equipment = equipment,
+        beanSuggestion = beanSuggestion,
+        roastLevel = roastLevel,
+        flavorTags = flavorTags,
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize,
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        targetYieldMinMl = targetYieldMinMl,
+        targetYieldMaxMl = targetYieldMaxMl,
+        heatSource = heatSource,
+        waterLevelNote = waterLevelNote,
+        preparation = preparation
+    )
+
+    private fun BackupMokaPotRecipe.toEntity() = MokaPotRecipeEntity(
+        name = name,
+        equipment = equipment.orEmpty(),
+        beanSuggestion = beanSuggestion.orEmpty(),
+        roastLevel = roastLevel.orEmpty(),
+        flavorTags = flavorTags.orEmpty(),
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize.orEmpty(),
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        targetYieldMinMl = targetYieldMinMl,
+        targetYieldMaxMl = targetYieldMaxMl,
+        heatSource = heatSource.orEmpty(),
+        waterLevelNote = waterLevelNote.orEmpty(),
+        preparation = preparation.orEmpty(),
+        isDefault = false
+    )
+
+    private fun MokaPotNoteEntity.toBackup() = BackupMokaPotNote(
+        recipeName = recipeName,
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize,
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        targetYieldMinMl = targetYieldMinMl,
+        targetYieldMaxMl = targetYieldMaxMl,
+        actualYieldMl = actualYieldMl,
+        heatingSeconds = heatingSeconds,
+        flowingSeconds = flowingSeconds,
+        coolingSeconds = coolingSeconds,
+        totalSeconds = totalSeconds,
+        brewDate = brewDate,
+        rating = rating,
+        review = review,
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes
+    )
+
+    private fun BackupMokaPotNote.toEntity() = MokaPotNoteEntity(
+        recipeId = null,
+        recipeName = recipeName,
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize.orEmpty(),
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        targetYieldMinMl = targetYieldMinMl,
+        targetYieldMaxMl = targetYieldMaxMl,
+        actualYieldMl = actualYieldMl,
+        heatingSeconds = heatingSeconds,
+        flowingSeconds = flowingSeconds,
+        coolingSeconds = coolingSeconds,
+        totalSeconds = totalSeconds,
         brewDate = brewDate,
         rating = rating,
         review = review.orEmpty(),

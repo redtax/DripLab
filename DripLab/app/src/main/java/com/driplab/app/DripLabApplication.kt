@@ -5,6 +5,8 @@ import android.content.Context
 import android.util.Log
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
+import com.driplab.app.core.database.dao.MokaPotNoteDao
+import com.driplab.app.core.database.dao.MokaPotRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
@@ -38,6 +40,12 @@ class DripLabApplication : Application() {
     lateinit var vietnameseDripNoteDao: VietnameseDripNoteDao
 
     @Inject
+    lateinit var mokaPotRecipeDao: MokaPotRecipeDao
+
+    @Inject
+    lateinit var mokaPotNoteDao: MokaPotNoteDao
+
+    @Inject
     lateinit var themeManager: ThemeManager
 
     override fun onCreate() {
@@ -50,7 +58,9 @@ class DripLabApplication : Application() {
                         frenchPressRecipeDao,
                         frenchPressNoteDao,
                         vietnameseDripRecipeDao,
-                        vietnameseDripNoteDao
+                        vietnameseDripNoteDao,
+                        mokaPotRecipeDao,
+                        mokaPotNoteDao
                     )
                     Log.i("DripLab", "Restore check completed (user data preserved, only missing data restored)")
                     // v1.0.9 修复：仅当 SharedPreferences 为空（首装）时从 driplab_backup.json 恢复 settings

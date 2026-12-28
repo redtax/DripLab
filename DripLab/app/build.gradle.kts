@@ -13,8 +13,8 @@ android {
         applicationId = "com.driplab.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.1.05"
+        versionCode = 16
+        versionName = "1.1.06"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

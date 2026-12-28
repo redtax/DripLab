@@ -6,21 +6,28 @@ import com.driplab.app.core.database.DripLabDatabase
 import com.driplab.app.core.database.dao.BrewNoteDao
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
+import com.driplab.app.core.database.dao.MokaPotNoteDao
+import com.driplab.app.core.database.dao.MokaPotRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.data.FrenchPressPresetInitializer
+import com.driplab.app.data.MokaPotPresetInitializer
 import com.driplab.app.data.PresetRecipeInitializer
 import com.driplab.app.data.VietnameseDripPresetInitializer
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
 import com.driplab.app.data.repository.FrenchPressNoteRepositoryImpl
 import com.driplab.app.data.repository.FrenchPressRecipeRepositoryImpl
+import com.driplab.app.data.repository.MokaPotNoteRepositoryImpl
+import com.driplab.app.data.repository.MokaPotRecipeRepositoryImpl
 import com.driplab.app.data.repository.RecipeRepositoryImpl
 import com.driplab.app.data.repository.VietnameseDripNoteRepositoryImpl
 import com.driplab.app.data.repository.VietnameseDripRecipeRepositoryImpl
 import com.driplab.app.domain.repository.BrewNoteRepository
 import com.driplab.app.domain.repository.FrenchPressNoteRepository
 import com.driplab.app.domain.repository.FrenchPressRecipeRepository
+import com.driplab.app.domain.repository.MokaPotNoteRepository
+import com.driplab.app.domain.repository.MokaPotRecipeRepository
 import com.driplab.app.domain.repository.RecipeRepository
 import com.driplab.app.domain.repository.VietnameseDripNoteRepository
 import com.driplab.app.domain.repository.VietnameseDripRecipeRepository
@@ -43,7 +50,8 @@ object AppModule {
         @ApplicationContext context: Context,
         presetInitializer: PresetRecipeInitializer,
         frenchPressPresetInitializer: FrenchPressPresetInitializer,
-        vietnameseDripPresetInitializer: VietnameseDripPresetInitializer
+        vietnameseDripPresetInitializer: VietnameseDripPresetInitializer,
+        mokaPotPresetInitializer: MokaPotPresetInitializer
     ): DripLabDatabase {
         val db = Room.databaseBuilder(
             context,
@@ -55,11 +63,13 @@ object AppModule {
             DripLabDatabase.MIGRATION_6_7,
             DripLabDatabase.MIGRATION_7_8,
             DripLabDatabase.MIGRATION_8_9,
-            DripLabDatabase.MIGRATION_9_10
+            DripLabDatabase.MIGRATION_9_10,
+            DripLabDatabase.MIGRATION_10_11
         ).build()
         presetInitializer.initialize(db)
         frenchPressPresetInitializer.initialize(db)
         vietnameseDripPresetInitializer.initialize(db)
+        mokaPotPresetInitializer.initialize(db)
         return db
     }
 
@@ -91,6 +101,16 @@ object AppModule {
     @Provides
     fun provideVietnameseDripNoteDao(database: DripLabDatabase): VietnameseDripNoteDao {
         return database.vietnameseDripNoteDao()
+    }
+
+    @Provides
+    fun provideMokaPotRecipeDao(database: DripLabDatabase): MokaPotRecipeDao {
+        return database.mokaPotRecipeDao()
+    }
+
+    @Provides
+    fun provideMokaPotNoteDao(database: DripLabDatabase): MokaPotNoteDao {
+        return database.mokaPotNoteDao()
     }
 
     @Provides
@@ -132,6 +152,18 @@ object AppModule {
     @Provides
     @Singleton
     fun provideVietnameseDripNoteRepository(impl: VietnameseDripNoteRepositoryImpl): VietnameseDripNoteRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun provideMokaPotRecipeRepository(impl: MokaPotRecipeRepositoryImpl): MokaPotRecipeRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun provideMokaPotNoteRepository(impl: MokaPotNoteRepositoryImpl): MokaPotNoteRepository {
         return impl
     }
 }

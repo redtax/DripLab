@@ -33,3 +33,8 @@ const val ROUTE_VIETNAM_DRIP_BREW = "vietnamese_drip_brew"
 const val ROUTE_VIETNAM_DRIP_RECIPES = "vietnamese_drip_recipes"
 const val ROUTE_VIETNAM_DRIP_RECIPE_EDIT = "vietnamese_drip_recipe_edit/{recipeId}?importedJson={importedJson}"
 const val ROUTE_VIETNAM_DRIP_NOTE_EDIT = "vietnamese_drip_note_edit/{noteId}"
+
+const val ROUTE_MOKA_POT_BREW = "moka_pot_brew"
+const val ROUTE_MOKA_POT_RECIPES = "moka_pot_recipes"
+const val ROUTE_MOKA_POT_RECIPE_EDIT = "moka_pot_recipe_edit/{recipeId}?importedJson={importedJson}"
+const val ROUTE_MOKA_POT_NOTE_EDIT = "moka_pot_note_edit/{noteId}"

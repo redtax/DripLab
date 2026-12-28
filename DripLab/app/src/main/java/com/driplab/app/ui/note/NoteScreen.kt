@@ -73,7 +73,8 @@ import java.io.File
 fun NoteScreen(
     viewModel: NoteViewModel = hiltViewModel(),
     onEditFrenchPressNote: (Long) -> Unit = {},
-    onEditVietnameseDripNote: (Long) -> Unit = {}
+    onEditVietnameseDripNote: (Long) -> Unit = {},
+    onEditMokaPotNote: (Long) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -220,6 +221,7 @@ fun NoteScreen(
                                         when (row.entry.method) {
                                             BrewMethod.FRENCH_PRESS -> onEditFrenchPressNote(row.entry.id)
                                             BrewMethod.VIETNAM_DRIP -> onEditVietnameseDripNote(row.entry.id)
+                                            BrewMethod.MOKA_POT -> onEditMokaPotNote(row.entry.id)
                                             else -> row.entry.pourOver?.let { viewModel.showEditDialog(it) }
                                         }
                                     },
@@ -338,14 +340,17 @@ private fun TimelineNoteCard(
 ) {
     val isFrenchPress = entry.method == BrewMethod.FRENCH_PRESS
     val isVietnamese = entry.method == BrewMethod.VIETNAM_DRIP
+    val isMokaPot = entry.method == BrewMethod.MOKA_POT
     val badgeColor = when {
         isFrenchPress -> MaterialTheme.colorScheme.tertiary
         isVietnamese -> MaterialTheme.colorScheme.secondary
+        isMokaPot -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.primary
     }
     val badgeText = when {
         isFrenchPress -> "法压壶"
         isVietnamese -> "越南滴滤"
+        isMokaPot -> "摩卡壶"
         else -> "手冲"
     }
     val photoBitmap = remember(entry.photoPath) {
@@ -424,6 +429,21 @@ private fun TimelineNoteCard(
                         Text(
                             text = "闷蒸 ${FrenchPressRecipeFormatManager.formatDuration(note.actualBloomSeconds)} · 注满 ${FrenchPressRecipeFormatManager.formatDuration(note.actualFillSeconds)} · 总用时 ${FrenchPressRecipeFormatManager.formatDuration(note.totalSeconds)}" +
                                 (note.actualYieldMl?.let { " · 出液 ${it}ml" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (isMokaPot) {
+                    val note = entry.mokaPot
+                    if (note != null) {
+                        Text(
+                            text = "${formatWeight(note.coffeeWeight)}g · 水温 ${note.waterTempMin}-${note.waterTempMax}°C · 目标出液 ${note.targetYieldMinMl}-${note.targetYieldMaxMl}ml" +
+                                (note.actualYieldMl?.let { " · 实际 ${it}ml" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "加热 ${FrenchPressRecipeFormatManager.formatDuration(note.heatingSeconds)} · 出液 ${FrenchPressRecipeFormatManager.formatDuration(note.flowingSeconds)} · 降温 ${FrenchPressRecipeFormatManager.formatDuration(note.coolingSeconds)} · 总用时 ${FrenchPressRecipeFormatManager.formatDuration(note.totalSeconds)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
