@@ -50,6 +50,8 @@ import com.driplab.app.ui.portable.PortableCoffeeBrewScreen
 import com.driplab.app.ui.portable.PortableCoffeeNoteEditScreen
 import com.driplab.app.ui.portable.PortableCoffeeRecipeEditScreen
 import com.driplab.app.ui.portable.PortableCoffeeRecipeScreen
+import com.driplab.app.ui.navigation.ROUTE_POUR_OVER_NOTE_EDIT
+import com.driplab.app.ui.pourover.PourOverNoteEditScreen
 import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_BREW
 import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_NOTE_EDIT
 import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_RECIPES
@@ -269,6 +271,18 @@ fun DripLabApp(
                     onBack = { navController.popBackStack() }
                 )
             }
+            composable(
+                ROUTE_POUR_OVER_NOTE_EDIT,
+                arguments = listOf(
+                    navArgument("noteId") { type = NavType.LongType; defaultValue = 0L }
+                )
+            ) { backStackEntry ->
+                val noteId = backStackEntry.arguments?.getLong("noteId") ?: 0L
+                PourOverNoteEditScreen(
+                    noteId = noteId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
             composable(ROUTE_PORTABLE_COFFEE_BREW) {
                 PortableCoffeeBrewScreen(
                     onOpenRecipeLibrary = { navController.navigate(ROUTE_PORTABLE_COFFEE_RECIPES) }
@@ -394,6 +408,9 @@ fun DripLabApp(
                     },
                     onEditPortableCoffeeNote = { noteId ->
                         navController.navigate("portable_coffee_note_edit/$noteId")
+                    },
+                    onEditPourOverNote = { noteId ->
+                        navController.navigate("pour_over_note_edit/$noteId")
                     }
                 )
             }

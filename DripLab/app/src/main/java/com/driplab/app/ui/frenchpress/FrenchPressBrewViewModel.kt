@@ -311,6 +311,7 @@ class FrenchPressBrewViewModel @Inject constructor(
     fun confirmEnd() {
         timerJob?.cancel()
         deletePendingPhotoFile()
+        savedNote = null
         activeMethodSession.setBrewInProgress(false)
         val recipe = _uiState.value.recipe
         _uiState.value = FrenchPressBrewUiState(
@@ -329,10 +330,12 @@ class FrenchPressBrewViewModel @Inject constructor(
             phase = FrenchPressPhase.COMPLETE,
             isPaused = false,
             voicePrompt = prompt,
+            noteSaved = true,
             showPhotoPrompt = true
         )
         speak(prompt)
         activeMethodSession.setBrewInProgress(false)
+        saveInitialNote()
     }
 
     // ──────────────────────── 拍照与笔记 ────────────────────────
@@ -357,7 +360,6 @@ class FrenchPressBrewViewModel @Inject constructor(
             showPhotoConfirm = false,
             pendingPhotoPath = null
         )
-        finalizeNote("")
     }
 
     fun discardPendingPhoto() {
@@ -376,7 +378,7 @@ class FrenchPressBrewViewModel @Inject constructor(
             showPhotoConfirm = false,
             showPhotoPrompt = false
         )
-        finalizeNote(path)
+        updateSavedNote { it.copy(photoPath = path, photoPaths = path) }
     }
 
     fun skipPhoto() {
@@ -386,7 +388,6 @@ class FrenchPressBrewViewModel @Inject constructor(
             showPhotoConfirm = false,
             showPhotoPrompt = false
         )
-        finalizeNote("")
     }
 
     private fun deletePendingPhotoFile() {
@@ -395,9 +396,11 @@ class FrenchPressBrewViewModel @Inject constructor(
         }
     }
 
-    private fun finalizeNote(photoPath: String) {
+    private var savedNote: FrenchPressNote? = null
+    private var pendingSaveJob: kotlinx.coroutines.Job? = null
+
+    private fun saveInitialNote() {
         val state = _uiState.value
-        if (state.noteSaved) return
         val recipe = state.recipe ?: return
         val note = FrenchPressNote(
             recipeId = recipe.id.takeIf { it > 0 },
@@ -412,11 +415,27 @@ class FrenchPressBrewViewModel @Inject constructor(
             pressActualSeconds = state.pressElapsedSeconds,
             totalSeconds = state.totalElapsedSeconds,
             brewDate = System.currentTimeMillis(),
-            photoPath = photoPath
+            photoPath = ""
         )
-        _uiState.value = state.copy(noteSaved = true)
+        savedNote = note
+        pendingSaveJob = viewModelScope.launch {
+            val id = noteRepository.saveNote(note)
+            savedNote = savedNote?.copy(id = id)
+        }
+    }
+
+    private fun updateSavedNote(transform: (FrenchPressNote) -> FrenchPressNote) {
         viewModelScope.launch {
-            noteRepository.saveNote(note)
+            pendingSaveJob?.join()
+            val base = savedNote ?: return@launch
+            val updated = transform(base)
+            val finalId = if (updated.id > 0) {
+                noteRepository.updateNote(updated)
+                updated.id
+            } else {
+                noteRepository.saveNote(updated)
+            }
+            savedNote = updated.copy(id = finalId)
         }
     }
 
@@ -427,6 +446,7 @@ class FrenchPressBrewViewModel @Inject constructor(
     private fun resetBrewInternal() {
         timerJob?.cancel()
         deletePendingPhotoFile()
+        savedNote = null
         activeMethodSession.setBrewInProgress(false)
         val recipe = _uiState.value.recipe
         _uiState.value = FrenchPressBrewUiState(

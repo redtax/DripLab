@@ -358,7 +358,7 @@ class PortableCoffeeBrewViewModel @Inject constructor(
             showPhotoPrompt = false,
             showYieldPrompt = true
         )
-        updateSavedNote { it.copy(photoPath = path) }
+        updateSavedNote { it.copy(photoPath = path, photoPaths = path) }
     }
 
     fun skipPhoto() {

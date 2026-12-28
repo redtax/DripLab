@@ -309,10 +309,12 @@ class VietnameseDripBrewViewModel @Inject constructor(
             phase = VietnameseDripPhase.COMPLETE,
             currentStep = 9,
             voicePrompt = prompt,
+            noteSaved = true,
             showPhotoPrompt = true
         )
         speak(prompt)
         activeMethodSession.setBrewInProgress(false)
+        saveInitialNote()
     }
 
     fun requestEnd() {
@@ -333,6 +335,7 @@ class VietnameseDripBrewViewModel @Inject constructor(
     fun confirmEnd() {
         timerJob?.cancel()
         deletePendingPhotoFile()
+        savedNote = null
         activeMethodSession.setBrewInProgress(false)
         val recipe = _uiState.value.recipe
         _uiState.value = VietnameseDripBrewUiState(
@@ -383,9 +386,9 @@ class VietnameseDripBrewViewModel @Inject constructor(
             pendingPhotoPath = null,
             showPhotoConfirm = false,
             showPhotoPrompt = false,
-            confirmedPhotoPath = path,
             showYieldPrompt = true
         )
+        updateSavedNote { it.copy(photoPath = path, photoPaths = path) }
     }
 
     fun skipPhoto() {
@@ -402,12 +405,13 @@ class VietnameseDripBrewViewModel @Inject constructor(
     fun confirmYield(yieldInput: String?) {
         val parsed = yieldInput?.trim()?.toIntOrNull()?.takeIf { it > 0 }
         _uiState.value = _uiState.value.copy(showYieldPrompt = false)
-        finalizeNote(parsed)
+        if (parsed != null) {
+            updateSavedNote { it.copy(actualYieldMl = parsed) }
+        }
     }
 
     fun skipYield() {
         _uiState.value = _uiState.value.copy(showYieldPrompt = false)
-        finalizeNote(null)
     }
 
     private fun deletePendingPhotoFile() {
@@ -416,9 +420,11 @@ class VietnameseDripBrewViewModel @Inject constructor(
         }
     }
 
-    private fun finalizeNote(actualYieldMl: Int?) {
+    private var savedNote: VietnameseDripNote? = null
+    private var pendingSaveJob: kotlinx.coroutines.Job? = null
+
+    private fun saveInitialNote() {
         val state = _uiState.value
-        if (state.noteSaved) return
         val recipe = state.recipe ?: return
         val note = VietnameseDripNote(
             recipeId = recipe.id.takeIf { it > 0 },
@@ -431,12 +437,30 @@ class VietnameseDripBrewViewModel @Inject constructor(
             actualBloomSeconds = state.actualBloomSeconds,
             actualFillSeconds = state.actualFillSeconds,
             totalSeconds = state.totalElapsedSeconds,
-            actualYieldMl = actualYieldMl,
+            actualYieldMl = null,
             brewDate = System.currentTimeMillis(),
-            photoPath = state.confirmedPhotoPath
+            photoPath = ""
         )
-        _uiState.value = state.copy(noteSaved = true, confirmedPhotoPath = "")
-        viewModelScope.launch { noteRepository.saveNote(note) }
+        savedNote = note
+        pendingSaveJob = viewModelScope.launch {
+            val id = noteRepository.saveNote(note)
+            savedNote = savedNote?.copy(id = id)
+        }
+    }
+
+    private fun updateSavedNote(transform: (VietnameseDripNote) -> VietnameseDripNote) {
+        viewModelScope.launch {
+            pendingSaveJob?.join()
+            val base = savedNote ?: return@launch
+            val updated = transform(base)
+            val finalId = if (updated.id > 0) {
+                noteRepository.updateNote(updated)
+                updated.id
+            } else {
+                noteRepository.saveNote(updated)
+            }
+            savedNote = updated.copy(id = finalId)
+        }
     }
 
     fun resetCompleted() {
@@ -446,6 +470,7 @@ class VietnameseDripBrewViewModel @Inject constructor(
     private fun resetInternal() {
         timerJob?.cancel()
         deletePendingPhotoFile()
+        savedNote = null
         activeMethodSession.setBrewInProgress(false)
         val recipe = _uiState.value.recipe
         _uiState.value = VietnameseDripBrewUiState(

@@ -37,5 +37,6 @@ data class BrewNoteEntity(
     val bitterness: Int? = null,
     val body: Int? = null,
     val notes: String = "",
-    val photoPath: String = ""
+    val photoPath: String = "",
+    val photoPaths: String = ""
 )

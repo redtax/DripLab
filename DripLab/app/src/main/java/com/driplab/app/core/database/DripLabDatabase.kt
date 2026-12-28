@@ -40,7 +40,7 @@ import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
         PortableCoffeeRecipeEntity::class,
         PortableCoffeeNoteEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -302,6 +302,20 @@ abstract class DripLabDatabase : RoomDatabase() {
                         "FOREIGN KEY(`recipeId`) REFERENCES `portable_coffee_recipes`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)"
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_portable_coffee_notes_recipeId` ON `portable_coffee_notes` (`recipeId`)")
+            }
+        }
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "brew_notes",
+                    "french_press_notes",
+                    "vietnamese_drip_notes",
+                    "moka_pot_notes",
+                    "portable_coffee_notes"
+                ).forEach { table ->
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `photoPaths` TEXT NOT NULL DEFAULT ''")
+                }
             }
         }
     }

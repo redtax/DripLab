@@ -2,6 +2,7 @@ package com.driplab.app.ui.vietnamdrip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.driplab.app.core.photo.NotePhotoUtils
 import com.driplab.app.domain.model.VietnameseDripNote
 import com.driplab.app.domain.repository.VietnameseDripNoteRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,6 +39,17 @@ class VietnameseDripNoteEditViewModel @Inject constructor(
         _state.value = _state.value.copy(note = transform(note))
     }
 
+    fun updateRecipeName(v: String) = update { it.copy(recipeName = v) }
+    fun updateStyle(v: String) = update { it.copy(style = v) }
+    fun updateCoffeeWeight(v: Float) = update { it.copy(coffeeWeight = v) }
+    fun updateTotalWaterGrams(v: Int) = update { it.copy(totalWaterGrams = v) }
+    fun updateCondensedMilkGrams(v: Int) = update { it.copy(condensedMilkGrams = v) }
+    fun updateGrindSize(v: String) = update { it.copy(grindSize = v) }
+    fun updateActualBloomSeconds(v: Int) = update { it.copy(actualBloomSeconds = v) }
+    fun updateActualFillSeconds(v: Int) = update { it.copy(actualFillSeconds = v) }
+    fun updateTotalSeconds(v: Int) = update { it.copy(totalSeconds = v) }
+    fun updateActualYieldMl(v: Int?) = update { it.copy(actualYieldMl = v) }
+    fun updateBrewDate(v: Long) = update { it.copy(brewDate = v) }
     fun updateRating(v: Int) = update { it.copy(rating = v) }
     fun updateAcidity(v: Int?) = update { it.copy(acidity = v) }
     fun updateSweetness(v: Int?) = update { it.copy(sweetness = v) }
@@ -46,16 +58,32 @@ class VietnameseDripNoteEditViewModel @Inject constructor(
     fun updateReview(v: String) = update { it.copy(review = v) }
     fun updateNotes(v: String) = update { it.copy(notes = v) }
 
-    fun updatePhoto(newPath: String) {
-        val old = _state.value.note?.photoPath.orEmpty()
-        if (old.isNotBlank() && old != newPath) File(old).delete()
-        update { it.copy(photoPath = newPath) }
+    fun addPhoto(path: String) {
+        val note = _state.value.note ?: return
+        val current = NotePhotoUtils.parsePhotoPaths(note.photoPath, note.photoPaths)
+        if (current.size >= NotePhotoUtils.MAX_PHOTOS) {
+            File(path).delete()
+            return
+        }
+        val updated = current + path
+        update {
+            it.copy(
+                photoPath = NotePhotoUtils.primaryPhotoPath(updated),
+                photoPaths = NotePhotoUtils.encodePhotoPaths(updated)
+            )
+        }
     }
 
-    fun deletePhoto() {
-        val old = _state.value.note?.photoPath.orEmpty()
-        if (old.isNotBlank()) File(old).delete()
-        update { it.copy(photoPath = "") }
+    fun removePhoto(path: String) {
+        val note = _state.value.note ?: return
+        val updated = NotePhotoUtils.parsePhotoPaths(note.photoPath, note.photoPaths).filter { it != path }
+        runCatching { File(path).delete() }
+        update {
+            it.copy(
+                photoPath = NotePhotoUtils.primaryPhotoPath(updated),
+                photoPaths = NotePhotoUtils.encodePhotoPaths(updated)
+            )
+        }
     }
 
     fun save() {

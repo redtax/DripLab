@@ -646,6 +646,7 @@ class PourOverViewModel @Inject constructor(
         }
         val startTime = System.currentTimeMillis()
         deletePendingPhotoFile()
+        savedNote = null
         _uiState.value = _uiState.value.copy(
             brewStartTime = startTime,
             noteAutoSaved = false,
@@ -667,6 +668,7 @@ class PourOverViewModel @Inject constructor(
                         completionHandled = true,
                         showPhotoPrompt = true
                     )
+                    saveBrewNote()
                 }
             }
         }
@@ -708,6 +710,7 @@ class PourOverViewModel @Inject constructor(
     fun stopBrewing() {
         brewTimer.stop()
         deletePendingPhotoFile()
+        savedNote = null
         activeMethodSession.setBrewInProgress(false)
         _uiState.value = _uiState.value.copy(
             brewState = BrewState(),
@@ -744,7 +747,6 @@ class PourOverViewModel @Inject constructor(
             showPhotoConfirm = false,
             pendingPhotoPath = null
         )
-        saveBrewNote("")
     }
 
     fun discardPendingPhoto() {
@@ -763,7 +765,7 @@ class PourOverViewModel @Inject constructor(
             showPhotoConfirm = false,
             showPhotoPrompt = false
         )
-        saveBrewNote(path)
+        updateSavedNote { it.copy(photoPath = path, photoPaths = path) }
     }
 
     fun skipPhoto() {
@@ -773,7 +775,6 @@ class PourOverViewModel @Inject constructor(
             showPhotoConfirm = false,
             showPhotoPrompt = false
         )
-        saveBrewNote("")
     }
 
     private fun deletePendingPhotoFile() {
@@ -782,7 +783,10 @@ class PourOverViewModel @Inject constructor(
         }
     }
 
-    private fun saveBrewNote(photoPath: String) {
+    private var savedNote: BrewNote? = null
+    private var pendingSaveJob: kotlinx.coroutines.Job? = null
+
+    private fun saveBrewNote() {
         val state = _uiState.value
         if (state.noteAutoSaved || state.brewStartTime == 0L) return
         val endTime = System.currentTimeMillis()
@@ -802,11 +806,27 @@ class PourOverViewModel @Inject constructor(
             totalTime = state.brewState.elapsedSeconds,
             rating = 0,
             review = "",
-            photoPath = photoPath
+            photoPath = ""
         )
+        savedNote = note
+        pendingSaveJob = viewModelScope.launch {
+            val id = brewNoteRepository.saveNote(note)
+            savedNote = savedNote?.copy(id = id)
+        }
+    }
 
+    private fun updateSavedNote(transform: (BrewNote) -> BrewNote) {
         viewModelScope.launch {
-            brewNoteRepository.saveNote(note)
+            pendingSaveJob?.join()
+            val base = savedNote ?: return@launch
+            val updated = transform(base)
+            val finalId = if (updated.id > 0) {
+                brewNoteRepository.updateNote(updated)
+                updated.id
+            } else {
+                brewNoteRepository.saveNote(updated)
+            }
+            savedNote = updated.copy(id = finalId)
         }
     }
 

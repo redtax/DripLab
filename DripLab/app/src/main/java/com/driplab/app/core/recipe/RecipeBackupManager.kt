@@ -33,7 +33,7 @@ import javax.inject.Singleton
 
 data class BackupData(
     val version: Int = 7,
-    val appVersion: String = "1.1.07",
+    val appVersion: String = "1.1.08",
     val recipes: List<BackupRecipe> = emptyList(),
     val settings: BackupSettings = BackupSettings(),
     // v1.1.02 新增：可空以兼容旧版备份 JSON

@@ -22,6 +22,7 @@ data class TimelineEntry(
     val review: String,
     val notes: String,
     val photoPath: String,
+    val photoPaths: String = "",
     val acidity: Int? = null,
     val sweetness: Int? = null,
     val bitterness: Int? = null,

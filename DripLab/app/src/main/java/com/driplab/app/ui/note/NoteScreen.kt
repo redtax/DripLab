@@ -75,7 +75,8 @@ fun NoteScreen(
     onEditFrenchPressNote: (Long) -> Unit = {},
     onEditVietnameseDripNote: (Long) -> Unit = {},
     onEditMokaPotNote: (Long) -> Unit = {},
-    onEditPortableCoffeeNote: (Long) -> Unit = {}
+    onEditPortableCoffeeNote: (Long) -> Unit = {},
+    onEditPourOverNote: (Long) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -224,7 +225,7 @@ fun NoteScreen(
                                             BrewMethod.VIETNAM_DRIP -> onEditVietnameseDripNote(row.entry.id)
                                             BrewMethod.MOKA_POT -> onEditMokaPotNote(row.entry.id)
                                             BrewMethod.PORTABLE_COFFEE -> onEditPortableCoffeeNote(row.entry.id)
-                                            else -> row.entry.pourOver?.let { viewModel.showEditDialog(it) }
+                                            else -> onEditPourOverNote(row.entry.id)
                                         }
                                     },
                                     onDelete = { viewModel.requestDelete(row.entry) }
@@ -246,7 +247,7 @@ fun NoteScreen(
     }
 
     state.deleteTarget?.let { target ->
-        if (target.photoPath.isNotBlank()) {
+        if (com.driplab.app.core.photo.NotePhotoUtils.parsePhotoPaths(target.photoPath, target.photoPaths).isNotEmpty()) {
             AlertDialog(
                 onDismissRequest = { viewModel.dismissDelete() },
                 title = { Text("删除笔记") },

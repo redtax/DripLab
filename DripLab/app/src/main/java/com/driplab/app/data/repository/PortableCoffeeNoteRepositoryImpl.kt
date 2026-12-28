@@ -84,7 +84,8 @@ class PortableCoffeeNoteRepositoryImpl @Inject constructor(
         bitterness = bitterness,
         body = body,
         notes = notes,
-        photoPath = photoPath
+        photoPath = photoPath,
+        photoPaths = photoPaths
     )
 
     private fun PortableCoffeeNote.toEntity() = PortableCoffeeNoteEntity(
@@ -110,6 +111,7 @@ class PortableCoffeeNoteRepositoryImpl @Inject constructor(
         bitterness = bitterness,
         body = body,
         notes = notes,
-        photoPath = photoPath
+        photoPath = photoPath,
+        photoPaths = photoPaths
     )
 }

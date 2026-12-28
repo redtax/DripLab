@@ -82,7 +82,8 @@ class VietnameseDripNoteRepositoryImpl @Inject constructor(
         bitterness = bitterness,
         body = body,
         notes = notes,
-        photoPath = photoPath
+        photoPath = photoPath,
+        photoPaths = photoPaths
     )
 
     private fun VietnameseDripNote.toEntity() = VietnameseDripNoteEntity(
@@ -106,6 +107,7 @@ class VietnameseDripNoteRepositoryImpl @Inject constructor(
         bitterness = bitterness,
         body = body,
         notes = notes,
-        photoPath = photoPath
+        photoPath = photoPath,
+        photoPaths = photoPaths
     )
 }

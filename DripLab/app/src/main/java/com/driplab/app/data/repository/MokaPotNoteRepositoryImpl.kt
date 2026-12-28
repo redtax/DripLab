@@ -84,7 +84,8 @@ class MokaPotNoteRepositoryImpl @Inject constructor(
         bitterness = bitterness,
         body = body,
         notes = notes,
-        photoPath = photoPath
+        photoPath = photoPath,
+        photoPaths = photoPaths
     )
 
     private fun MokaPotNote.toEntity() = MokaPotNoteEntity(
@@ -110,6 +111,7 @@ class MokaPotNoteRepositoryImpl @Inject constructor(
         bitterness = bitterness,
         body = body,
         notes = notes,
-        photoPath = photoPath
+        photoPath = photoPath,
+        photoPaths = photoPaths
     )
 }

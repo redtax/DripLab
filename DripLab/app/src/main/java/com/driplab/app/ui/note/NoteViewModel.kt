@@ -113,6 +113,7 @@ class NoteViewModel @Inject constructor(
                 review = note.review,
                 notes = note.notes,
                 photoPath = note.photoPath,
+                photoPaths = note.photoPaths,
                 acidity = note.acidity,
                 sweetness = note.sweetness,
                 bitterness = note.bitterness,
@@ -132,6 +133,7 @@ class NoteViewModel @Inject constructor(
                 review = note.review,
                 notes = note.notes,
                 photoPath = note.photoPath,
+                photoPaths = note.photoPaths,
                 acidity = note.acidity,
                 sweetness = note.sweetness,
                 bitterness = note.bitterness,
@@ -151,6 +153,7 @@ class NoteViewModel @Inject constructor(
                 review = note.review,
                 notes = note.notes,
                 photoPath = note.photoPath,
+                photoPaths = note.photoPaths,
                 acidity = note.acidity,
                 sweetness = note.sweetness,
                 bitterness = note.bitterness,
@@ -170,6 +173,7 @@ class NoteViewModel @Inject constructor(
                 review = note.review,
                 notes = note.notes,
                 photoPath = note.photoPath,
+                photoPaths = note.photoPaths,
                 acidity = note.acidity,
                 sweetness = note.sweetness,
                 bitterness = note.bitterness,
@@ -189,6 +193,7 @@ class NoteViewModel @Inject constructor(
                 review = note.review,
                 notes = note.notes,
                 photoPath = note.photoPath,
+                photoPaths = note.photoPaths,
                 acidity = note.acidity,
                 sweetness = note.sweetness,
                 bitterness = note.bitterness,
@@ -284,8 +289,8 @@ class NoteViewModel @Inject constructor(
 
     fun confirmDelete(deletePhoto: Boolean) {
         val target = _uiState.value.deleteTarget ?: return
-        if (deletePhoto && target.photoPath.isNotBlank()) {
-            File(target.photoPath).delete()
+        if (deletePhoto) {
+            com.driplab.app.core.photo.NotePhotoUtils.deletePhotoFiles(target.photoPath, target.photoPaths)
         }
         viewModelScope.launch {
             when (target.method) {

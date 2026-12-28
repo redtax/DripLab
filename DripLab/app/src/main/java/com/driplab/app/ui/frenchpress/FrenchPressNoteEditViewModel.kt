@@ -2,8 +2,9 @@ package com.driplab.app.ui.frenchpress
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.driplab.app.data.repository.FrenchPressNoteRepositoryImpl
+import com.driplab.app.core.photo.NotePhotoUtils
 import com.driplab.app.domain.model.FrenchPressNote
+import com.driplab.app.domain.repository.FrenchPressNoteRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +21,7 @@ data class FrenchPressNoteEditState(
 
 @HiltViewModel
 class FrenchPressNoteEditViewModel @Inject constructor(
-    private val repository: FrenchPressNoteRepositoryImpl
+    private val repository: FrenchPressNoteRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FrenchPressNoteEditState())
@@ -38,24 +39,51 @@ class FrenchPressNoteEditViewModel @Inject constructor(
         _state.value = _state.value.copy(note = transform(note))
     }
 
-    fun updateRating(value: Int) = update { it.copy(rating = value) }
-    fun updateAcidity(value: Int?) = update { it.copy(acidity = value) }
-    fun updateSweetness(value: Int?) = update { it.copy(sweetness = value) }
-    fun updateBitterness(value: Int?) = update { it.copy(bitterness = value) }
-    fun updateBody(value: Int?) = update { it.copy(body = value) }
-    fun updateReview(value: String) = update { it.copy(review = value) }
-    fun updateNotes(value: String) = update { it.copy(notes = value) }
+    fun updateRecipeName(v: String) = update { it.copy(recipeName = v) }
+    fun updateCoffeeWeight(v: Float) = update { it.copy(coffeeWeight = v) }
+    fun updateWaterRatio(v: String) = update { it.copy(waterRatio = v) }
+    fun updateWaterTemperature(v: Int) = update { it.copy(waterTemperature = v) }
+    fun updateGrindSize(v: String) = update { it.copy(grindSize = v) }
+    fun updatePourSeconds(v: Int) = update { it.copy(pourSeconds = v) }
+    fun updateSteepSeconds(v: Int) = update { it.copy(steepSeconds = v) }
+    fun updateActualSteepSeconds(v: Int) = update { it.copy(actualSteepSeconds = v) }
+    fun updatePressActualSeconds(v: Int) = update { it.copy(pressActualSeconds = v) }
+    fun updateTotalSeconds(v: Int) = update { it.copy(totalSeconds = v) }
+    fun updateBrewDate(v: Long) = update { it.copy(brewDate = v) }
+    fun updateRating(v: Int) = update { it.copy(rating = v) }
+    fun updateAcidity(v: Int?) = update { it.copy(acidity = v) }
+    fun updateSweetness(v: Int?) = update { it.copy(sweetness = v) }
+    fun updateBitterness(v: Int?) = update { it.copy(bitterness = v) }
+    fun updateBody(v: Int?) = update { it.copy(body = v) }
+    fun updateReview(v: String) = update { it.copy(review = v) }
+    fun updateNotes(v: String) = update { it.copy(notes = v) }
 
-    fun updatePhotoPath(path: String) {
-        val old = _state.value.note?.photoPath
-        if (!old.isNullOrBlank() && old != path) File(old).delete()
-        update { it.copy(photoPath = path) }
+    fun addPhoto(path: String) {
+        val note = _state.value.note ?: return
+        val current = NotePhotoUtils.parsePhotoPaths(note.photoPath, note.photoPaths)
+        if (current.size >= NotePhotoUtils.MAX_PHOTOS) {
+            File(path).delete()
+            return
+        }
+        val updated = current + path
+        update {
+            it.copy(
+                photoPath = NotePhotoUtils.primaryPhotoPath(updated),
+                photoPaths = NotePhotoUtils.encodePhotoPaths(updated)
+            )
+        }
     }
 
-    fun removePhoto() {
-        val old = _state.value.note?.photoPath
-        if (!old.isNullOrBlank()) File(old).delete()
-        update { it.copy(photoPath = "") }
+    fun removePhoto(path: String) {
+        val note = _state.value.note ?: return
+        val updated = NotePhotoUtils.parsePhotoPaths(note.photoPath, note.photoPaths).filter { it != path }
+        runCatching { File(path).delete() }
+        update {
+            it.copy(
+                photoPath = NotePhotoUtils.primaryPhotoPath(updated),
+                photoPaths = NotePhotoUtils.encodePhotoPaths(updated)
+            )
+        }
     }
 
     fun save() {
