@@ -74,7 +74,8 @@ fun NoteScreen(
     viewModel: NoteViewModel = hiltViewModel(),
     onEditFrenchPressNote: (Long) -> Unit = {},
     onEditVietnameseDripNote: (Long) -> Unit = {},
-    onEditMokaPotNote: (Long) -> Unit = {}
+    onEditMokaPotNote: (Long) -> Unit = {},
+    onEditPortableCoffeeNote: (Long) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
@@ -222,6 +223,7 @@ fun NoteScreen(
                                             BrewMethod.FRENCH_PRESS -> onEditFrenchPressNote(row.entry.id)
                                             BrewMethod.VIETNAM_DRIP -> onEditVietnameseDripNote(row.entry.id)
                                             BrewMethod.MOKA_POT -> onEditMokaPotNote(row.entry.id)
+                                            BrewMethod.PORTABLE_COFFEE -> onEditPortableCoffeeNote(row.entry.id)
                                             else -> row.entry.pourOver?.let { viewModel.showEditDialog(it) }
                                         }
                                     },
@@ -341,16 +343,19 @@ private fun TimelineNoteCard(
     val isFrenchPress = entry.method == BrewMethod.FRENCH_PRESS
     val isVietnamese = entry.method == BrewMethod.VIETNAM_DRIP
     val isMokaPot = entry.method == BrewMethod.MOKA_POT
+    val isPortable = entry.method == BrewMethod.PORTABLE_COFFEE
     val badgeColor = when {
         isFrenchPress -> MaterialTheme.colorScheme.tertiary
         isVietnamese -> MaterialTheme.colorScheme.secondary
         isMokaPot -> MaterialTheme.colorScheme.error
+        isPortable -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.primary
     }
     val badgeText = when {
         isFrenchPress -> "法压壶"
         isVietnamese -> "越南滴滤"
         isMokaPot -> "摩卡壶"
+        isPortable -> "便携咖啡"
         else -> "手冲"
     }
     val photoBitmap = remember(entry.photoPath) {
@@ -429,6 +434,21 @@ private fun TimelineNoteCard(
                         Text(
                             text = "闷蒸 ${FrenchPressRecipeFormatManager.formatDuration(note.actualBloomSeconds)} · 注满 ${FrenchPressRecipeFormatManager.formatDuration(note.actualFillSeconds)} · 总用时 ${FrenchPressRecipeFormatManager.formatDuration(note.totalSeconds)}" +
                                 (note.actualYieldMl?.let { " · 出液 ${it}ml" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (isPortable) {
+                    val note = entry.portableCoffee
+                    if (note != null) {
+                        Text(
+                            text = "${formatWeight(note.coffeeWeight)}g · 水温 ${note.waterTempMin}-${note.waterTempMax}°C · 加水 ${note.waterMl}ml · 目标浓缩 ${note.targetYieldMinG}-${note.targetYieldMaxG}g" +
+                                (note.actualYieldG?.let { " · 实际 ${it}g" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "萃取 ${FrenchPressRecipeFormatManager.formatDuration(note.extractionSeconds)} · ${if (note.autoStopped) "自动停止" else "提前停止"} · 总用时 ${FrenchPressRecipeFormatManager.formatDuration(note.totalSeconds)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

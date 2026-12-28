@@ -112,6 +112,7 @@ class RecipeFormatManager @Inject constructor() {
             "MOKA_POT" -> BrewMethod.MOKA_POT
             "COLD_BREW" -> BrewMethod.COLD_BREW
             "SIPHON" -> BrewMethod.SIPHON
+            "PORTABLE_COFFEE" -> BrewMethod.PORTABLE_COFFEE
             else -> {
                 errors.add("不支持的冲煮方式: $methodStr")
                 BrewMethod.POUR_OVER

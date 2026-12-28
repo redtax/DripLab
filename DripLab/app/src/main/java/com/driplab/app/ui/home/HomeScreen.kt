@@ -59,6 +59,7 @@ private val methodCards = listOf(
     MethodCard(BrewMethod.FRENCH_PRESS.displayName, true, Icons.Default.CoffeeMaker, BrewMethod.FRENCH_PRESS),
     MethodCard(BrewMethod.MOKA_POT.displayName, true, Icons.Default.Star, BrewMethod.MOKA_POT),
     MethodCard(BrewMethod.VIETNAM_DRIP.displayName, true, Icons.Default.EmojiFoodBeverage, BrewMethod.VIETNAM_DRIP),
+    MethodCard(BrewMethod.PORTABLE_COFFEE.displayName, true, Icons.Default.Coffee, BrewMethod.PORTABLE_COFFEE),
     MethodCard(BrewMethod.AERO_PRESS.displayName, false, Icons.Default.Coffee, BrewMethod.AERO_PRESS),
     MethodCard(BrewMethod.COLD_BREW.displayName, false, Icons.Default.AcUnit, BrewMethod.COLD_BREW),
     MethodCard(BrewMethod.SIPHON.displayName, false, Icons.Default.Science, BrewMethod.SIPHON),

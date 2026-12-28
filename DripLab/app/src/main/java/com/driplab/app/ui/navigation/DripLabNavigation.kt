@@ -38,3 +38,8 @@ const val ROUTE_MOKA_POT_BREW = "moka_pot_brew"
 const val ROUTE_MOKA_POT_RECIPES = "moka_pot_recipes"
 const val ROUTE_MOKA_POT_RECIPE_EDIT = "moka_pot_recipe_edit/{recipeId}?importedJson={importedJson}"
 const val ROUTE_MOKA_POT_NOTE_EDIT = "moka_pot_note_edit/{noteId}"
+
+const val ROUTE_PORTABLE_COFFEE_BREW = "portable_coffee_brew"
+const val ROUTE_PORTABLE_COFFEE_RECIPES = "portable_coffee_recipes"
+const val ROUTE_PORTABLE_COFFEE_RECIPE_EDIT = "portable_coffee_recipe_edit/{recipeId}?importedJson={importedJson}"
+const val ROUTE_PORTABLE_COFFEE_NOTE_EDIT = "portable_coffee_note_edit/{noteId}"

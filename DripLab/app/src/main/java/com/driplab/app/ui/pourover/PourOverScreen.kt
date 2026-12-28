@@ -960,6 +960,7 @@ private fun methodDisplayName(method: BrewMethod): String = when (method) {
     BrewMethod.COLD_BREW -> "冷萃"
     BrewMethod.SIPHON -> "虹吸壶"
     BrewMethod.VIETNAM_DRIP -> "越南滴滤"
+    BrewMethod.PORTABLE_COFFEE -> "便携咖啡机"
 }
 
 private fun stepDisplayName(bs: BrewState): String {

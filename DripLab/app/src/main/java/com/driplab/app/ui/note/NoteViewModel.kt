@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
 import com.driplab.app.data.repository.FrenchPressNoteRepositoryImpl
 import com.driplab.app.data.repository.MokaPotNoteRepositoryImpl
+import com.driplab.app.data.repository.PortableCoffeeNoteRepositoryImpl
 import com.driplab.app.data.repository.VietnameseDripNoteRepositoryImpl
 import com.driplab.app.domain.model.BrewMethod
 import com.driplab.app.domain.model.BrewNote
 import com.driplab.app.domain.model.FrenchPressNote
 import com.driplab.app.domain.model.MokaPotNote
+import com.driplab.app.domain.model.PortableCoffeeNote
 import com.driplab.app.domain.model.VietnameseDripNote
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +40,8 @@ class NoteViewModel @Inject constructor(
     private val brewNoteRepository: BrewNoteRepositoryImpl,
     private val frenchPressNoteRepository: FrenchPressNoteRepositoryImpl,
     private val vietnameseDripNoteRepository: VietnameseDripNoteRepositoryImpl,
-    private val mokaPotNoteRepository: MokaPotNoteRepositoryImpl
+    private val mokaPotNoteRepository: MokaPotNoteRepositoryImpl,
+    private val portableCoffeeNoteRepository: PortableCoffeeNoteRepositoryImpl
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NoteUiState())
@@ -50,7 +53,8 @@ class NoteViewModel @Inject constructor(
         val pourOver: List<BrewNote>,
         val frenchPress: List<FrenchPressNote>,
         val vietnameseDrip: List<VietnameseDripNote>,
-        val mokaPot: List<MokaPotNote>
+        val mokaPot: List<MokaPotNote>,
+        val portableCoffee: List<PortableCoffeeNote>
     )
 
     init {
@@ -59,11 +63,12 @@ class NoteViewModel @Inject constructor(
                 brewNoteRepository.observeAllNotes(),
                 frenchPressNoteRepository.observeNotes(),
                 vietnameseDripNoteRepository.observeNotes(),
-                mokaPotNoteRepository.observeNotes()
-            ) { pourOver, frenchPress, vietnameseDrip, mokaPot ->
-                NoteBundle(pourOver, frenchPress, vietnameseDrip, mokaPot)
+                mokaPotNoteRepository.observeNotes(),
+                portableCoffeeNoteRepository.observeNotes()
+            ) { pourOver, frenchPress, vietnameseDrip, mokaPot, portableCoffee ->
+                NoteBundle(pourOver, frenchPress, vietnameseDrip, mokaPot, portableCoffee)
             }.collect { bundle ->
-                val entries = buildEntries(bundle.pourOver, bundle.frenchPress, bundle.vietnameseDrip, bundle.mokaPot)
+                val entries = buildEntries(bundle.pourOver, bundle.frenchPress, bundle.vietnameseDrip, bundle.mokaPot, bundle.portableCoffee)
                 val state = _uiState.value
                 val query = state.searchQuery
                 val matches = if (query.isBlank()) {
@@ -93,7 +98,8 @@ class NoteViewModel @Inject constructor(
         pourOver: List<BrewNote>,
         frenchPress: List<FrenchPressNote>,
         vietnameseDrip: List<VietnameseDripNote>,
-        mokaPot: List<MokaPotNote>
+        mokaPot: List<MokaPotNote>,
+        portableCoffee: List<PortableCoffeeNote>
     ): List<TimelineEntry> {
         val hp = pourOver.map { note ->
             TimelineEntry(
@@ -171,7 +177,26 @@ class NoteViewModel @Inject constructor(
                 mokaPot = note
             )
         }
-        return (hp + fp + vn + mk).sortedByDescending { it.brewDate }
+        val pc = portableCoffee.map { note ->
+            TimelineEntry(
+                key = "PORTABLE_COFFEE_${note.id}",
+                id = note.id,
+                method = BrewMethod.PORTABLE_COFFEE,
+                recipeName = note.recipeName,
+                brewDate = note.brewDate,
+                totalSeconds = note.totalSeconds,
+                rating = note.rating,
+                review = note.review,
+                notes = note.notes,
+                photoPath = note.photoPath,
+                acidity = note.acidity,
+                sweetness = note.sweetness,
+                bitterness = note.bitterness,
+                body = note.body,
+                portableCoffee = note
+            )
+        }
+        return (hp + fp + vn + mk + pc).sortedByDescending { it.brewDate }
     }
 
     private fun matchesQuery(entry: TimelineEntry, query: String): Boolean {
@@ -267,6 +292,7 @@ class NoteViewModel @Inject constructor(
                 BrewMethod.FRENCH_PRESS -> frenchPressNoteRepository.deleteNote(target.id)
                 BrewMethod.VIETNAM_DRIP -> vietnameseDripNoteRepository.deleteNote(target.id)
                 BrewMethod.MOKA_POT -> mokaPotNoteRepository.deleteNote(target.id)
+                BrewMethod.PORTABLE_COFFEE -> portableCoffeeNoteRepository.deleteNote(target.id)
                 else -> brewNoteRepository.deleteNote(target.id)
             }
             _uiState.value = _uiState.value.copy(deleteTarget = null, toastMessage = "笔记已删除")

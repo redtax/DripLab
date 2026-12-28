@@ -4,6 +4,7 @@ import com.driplab.app.domain.model.BrewMethod
 import com.driplab.app.domain.model.BrewNote
 import com.driplab.app.domain.model.FrenchPressNote
 import com.driplab.app.domain.model.MokaPotNote
+import com.driplab.app.domain.model.PortableCoffeeNote
 import com.driplab.app.domain.model.VietnameseDripNote
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -28,7 +29,8 @@ data class TimelineEntry(
     val pourOver: BrewNote? = null,
     val frenchPress: FrenchPressNote? = null,
     val vietnameseDrip: VietnameseDripNote? = null,
-    val mokaPot: MokaPotNote? = null
+    val mokaPot: MokaPotNote? = null,
+    val portableCoffee: PortableCoffeeNote? = null
 )
 
 sealed interface TimelineRow {

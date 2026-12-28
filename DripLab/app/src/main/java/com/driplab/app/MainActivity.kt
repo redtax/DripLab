@@ -42,6 +42,14 @@ import com.driplab.app.ui.navigation.ROUTE_MOKA_POT_BREW
 import com.driplab.app.ui.navigation.ROUTE_MOKA_POT_NOTE_EDIT
 import com.driplab.app.ui.navigation.ROUTE_MOKA_POT_RECIPES
 import com.driplab.app.ui.navigation.ROUTE_MOKA_POT_RECIPE_EDIT
+import com.driplab.app.ui.navigation.ROUTE_PORTABLE_COFFEE_BREW
+import com.driplab.app.ui.navigation.ROUTE_PORTABLE_COFFEE_NOTE_EDIT
+import com.driplab.app.ui.navigation.ROUTE_PORTABLE_COFFEE_RECIPES
+import com.driplab.app.ui.navigation.ROUTE_PORTABLE_COFFEE_RECIPE_EDIT
+import com.driplab.app.ui.portable.PortableCoffeeBrewScreen
+import com.driplab.app.ui.portable.PortableCoffeeNoteEditScreen
+import com.driplab.app.ui.portable.PortableCoffeeRecipeEditScreen
+import com.driplab.app.ui.portable.PortableCoffeeRecipeScreen
 import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_BREW
 import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_NOTE_EDIT
 import com.driplab.app.ui.navigation.ROUTE_VIETNAM_DRIP_RECIPES
@@ -104,6 +112,7 @@ fun DripLabApp(
         BrewMethod.FRENCH_PRESS -> ROUTE_FRENCH_PRESS_RECIPES
         BrewMethod.MOKA_POT -> ROUTE_MOKA_POT_RECIPES
         BrewMethod.VIETNAM_DRIP -> ROUTE_VIETNAM_DRIP_RECIPES
+        BrewMethod.PORTABLE_COFFEE -> ROUTE_PORTABLE_COFFEE_RECIPES
         else -> Screen.Recipe.route
     }
 
@@ -111,6 +120,7 @@ fun DripLabApp(
         BrewMethod.FRENCH_PRESS -> ROUTE_FRENCH_PRESS_BREW
         BrewMethod.MOKA_POT -> ROUTE_MOKA_POT_BREW
         BrewMethod.VIETNAM_DRIP -> ROUTE_VIETNAM_DRIP_BREW
+        BrewMethod.PORTABLE_COFFEE -> ROUTE_PORTABLE_COFFEE_BREW
         else -> Screen.Brew.route
     }
 
@@ -122,11 +132,13 @@ fun DripLabApp(
                         Screen.Recipe.route -> currentRoute == Screen.Recipe.route ||
                             currentRoute == ROUTE_FRENCH_PRESS_RECIPES ||
                             currentRoute == ROUTE_MOKA_POT_RECIPES ||
-                            currentRoute == ROUTE_VIETNAM_DRIP_RECIPES
+                            currentRoute == ROUTE_VIETNAM_DRIP_RECIPES ||
+                            currentRoute == ROUTE_PORTABLE_COFFEE_RECIPES
                         Screen.Brew.route -> currentRoute == Screen.Brew.route ||
                             currentRoute == ROUTE_FRENCH_PRESS_BREW ||
                             currentRoute == ROUTE_MOKA_POT_BREW ||
-                            currentRoute == ROUTE_VIETNAM_DRIP_BREW
+                            currentRoute == ROUTE_VIETNAM_DRIP_BREW ||
+                            currentRoute == ROUTE_PORTABLE_COFFEE_BREW
                         else -> currentRoute == screen.route
                     }
                     NavigationBarItem(
@@ -257,6 +269,45 @@ fun DripLabApp(
                     onBack = { navController.popBackStack() }
                 )
             }
+            composable(ROUTE_PORTABLE_COFFEE_BREW) {
+                PortableCoffeeBrewScreen(
+                    onOpenRecipeLibrary = { navController.navigate(ROUTE_PORTABLE_COFFEE_RECIPES) }
+                )
+            }
+            composable(ROUTE_PORTABLE_COFFEE_RECIPES) {
+                PortableCoffeeRecipeScreen(
+                    onBack = { navController.popBackStack() },
+                    onEditRecipe = { recipeId -> navController.navigate("portable_coffee_recipe_edit/$recipeId") },
+                    onEditImported = { json -> navController.navigate("portable_coffee_recipe_edit/0?importedJson=${Uri.encode(json)}") }
+                )
+            }
+            composable(
+                ROUTE_PORTABLE_COFFEE_RECIPE_EDIT,
+                arguments = listOf(
+                    navArgument("recipeId") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("importedJson") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
+                val recipeId = backStackEntry.arguments?.getLong("recipeId") ?: 0L
+                val importedJson = backStackEntry.arguments?.getString("importedJson")
+                PortableCoffeeRecipeEditScreen(
+                    recipeId = recipeId,
+                    importedJson = importedJson,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                ROUTE_PORTABLE_COFFEE_NOTE_EDIT,
+                arguments = listOf(
+                    navArgument("noteId") { type = NavType.LongType; defaultValue = 0L }
+                )
+            ) { backStackEntry ->
+                val noteId = backStackEntry.arguments?.getLong("noteId") ?: 0L
+                PortableCoffeeNoteEditScreen(
+                    noteId = noteId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
             composable(ROUTE_VIETNAM_DRIP_BREW) {
                 VietnameseDripBrewScreen(
                     onOpenRecipeLibrary = { navController.navigate(ROUTE_VIETNAM_DRIP_RECIPES) }
@@ -340,6 +391,9 @@ fun DripLabApp(
                     },
                     onEditMokaPotNote = { noteId ->
                         navController.navigate("moka_pot_note_edit/$noteId")
+                    },
+                    onEditPortableCoffeeNote = { noteId ->
+                        navController.navigate("portable_coffee_note_edit/$noteId")
                     }
                 )
             }

@@ -8,11 +8,14 @@ import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.MokaPotNoteDao
 import com.driplab.app.core.database.dao.MokaPotRecipeDao
+import com.driplab.app.core.database.dao.PortableCoffeeNoteDao
+import com.driplab.app.core.database.dao.PortableCoffeeRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.data.FrenchPressPresetInitializer
 import com.driplab.app.data.MokaPotPresetInitializer
+import com.driplab.app.data.PortableCoffeePresetInitializer
 import com.driplab.app.data.PresetRecipeInitializer
 import com.driplab.app.data.VietnameseDripPresetInitializer
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
@@ -20,6 +23,8 @@ import com.driplab.app.data.repository.FrenchPressNoteRepositoryImpl
 import com.driplab.app.data.repository.FrenchPressRecipeRepositoryImpl
 import com.driplab.app.data.repository.MokaPotNoteRepositoryImpl
 import com.driplab.app.data.repository.MokaPotRecipeRepositoryImpl
+import com.driplab.app.data.repository.PortableCoffeeNoteRepositoryImpl
+import com.driplab.app.data.repository.PortableCoffeeRecipeRepositoryImpl
 import com.driplab.app.data.repository.RecipeRepositoryImpl
 import com.driplab.app.data.repository.VietnameseDripNoteRepositoryImpl
 import com.driplab.app.data.repository.VietnameseDripRecipeRepositoryImpl
@@ -28,6 +33,8 @@ import com.driplab.app.domain.repository.FrenchPressNoteRepository
 import com.driplab.app.domain.repository.FrenchPressRecipeRepository
 import com.driplab.app.domain.repository.MokaPotNoteRepository
 import com.driplab.app.domain.repository.MokaPotRecipeRepository
+import com.driplab.app.domain.repository.PortableCoffeeNoteRepository
+import com.driplab.app.domain.repository.PortableCoffeeRecipeRepository
 import com.driplab.app.domain.repository.RecipeRepository
 import com.driplab.app.domain.repository.VietnameseDripNoteRepository
 import com.driplab.app.domain.repository.VietnameseDripRecipeRepository
@@ -51,7 +58,8 @@ object AppModule {
         presetInitializer: PresetRecipeInitializer,
         frenchPressPresetInitializer: FrenchPressPresetInitializer,
         vietnameseDripPresetInitializer: VietnameseDripPresetInitializer,
-        mokaPotPresetInitializer: MokaPotPresetInitializer
+        mokaPotPresetInitializer: MokaPotPresetInitializer,
+        portableCoffeePresetInitializer: PortableCoffeePresetInitializer
     ): DripLabDatabase {
         val db = Room.databaseBuilder(
             context,
@@ -64,12 +72,14 @@ object AppModule {
             DripLabDatabase.MIGRATION_7_8,
             DripLabDatabase.MIGRATION_8_9,
             DripLabDatabase.MIGRATION_9_10,
-            DripLabDatabase.MIGRATION_10_11
+            DripLabDatabase.MIGRATION_10_11,
+            DripLabDatabase.MIGRATION_11_12
         ).build()
         presetInitializer.initialize(db)
         frenchPressPresetInitializer.initialize(db)
         vietnameseDripPresetInitializer.initialize(db)
         mokaPotPresetInitializer.initialize(db)
+        portableCoffeePresetInitializer.initialize(db)
         return db
     }
 
@@ -111,6 +121,16 @@ object AppModule {
     @Provides
     fun provideMokaPotNoteDao(database: DripLabDatabase): MokaPotNoteDao {
         return database.mokaPotNoteDao()
+    }
+
+    @Provides
+    fun providePortableCoffeeRecipeDao(database: DripLabDatabase): PortableCoffeeRecipeDao {
+        return database.portableCoffeeRecipeDao()
+    }
+
+    @Provides
+    fun providePortableCoffeeNoteDao(database: DripLabDatabase): PortableCoffeeNoteDao {
+        return database.portableCoffeeNoteDao()
     }
 
     @Provides
@@ -164,6 +184,18 @@ object AppModule {
     @Provides
     @Singleton
     fun provideMokaPotNoteRepository(impl: MokaPotNoteRepositoryImpl): MokaPotNoteRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun providePortableCoffeeRecipeRepository(impl: PortableCoffeeRecipeRepositoryImpl): PortableCoffeeRecipeRepository {
+        return impl
+    }
+
+    @Provides
+    @Singleton
+    fun providePortableCoffeeNoteRepository(impl: PortableCoffeeNoteRepositoryImpl): PortableCoffeeNoteRepository {
         return impl
     }
 }

@@ -6,6 +6,8 @@ import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.MokaPotNoteDao
 import com.driplab.app.core.database.dao.MokaPotRecipeDao
+import com.driplab.app.core.database.dao.PortableCoffeeNoteDao
+import com.driplab.app.core.database.dao.PortableCoffeeRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.RecipeWithSteps
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
@@ -14,6 +16,8 @@ import com.driplab.app.core.database.entity.FrenchPressNoteEntity
 import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
 import com.driplab.app.core.database.entity.MokaPotNoteEntity
 import com.driplab.app.core.database.entity.MokaPotRecipeEntity
+import com.driplab.app.core.database.entity.PortableCoffeeNoteEntity
+import com.driplab.app.core.database.entity.PortableCoffeeRecipeEntity
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
 import com.driplab.app.core.database.entity.VietnameseDripNoteEntity
@@ -28,8 +32,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 data class BackupData(
-    val version: Int = 6,
-    val appVersion: String = "1.1.06",
+    val version: Int = 7,
+    val appVersion: String = "1.1.07",
     val recipes: List<BackupRecipe> = emptyList(),
     val settings: BackupSettings = BackupSettings(),
     // v1.1.02 新增：可空以兼容旧版备份 JSON
@@ -40,7 +44,50 @@ data class BackupData(
     val vietnameseDripNotes: List<BackupVietnameseDripNote>? = null,
     // v1.1.06 新增：摩卡壶配方与笔记
     val mokaPotRecipes: List<BackupMokaPotRecipe>? = null,
-    val mokaPotNotes: List<BackupMokaPotNote>? = null
+    val mokaPotNotes: List<BackupMokaPotNote>? = null,
+    // v1.1.07 新增：便携咖啡机配方与笔记
+    val portableCoffeeRecipes: List<BackupPortableCoffeeRecipe>? = null,
+    val portableCoffeeNotes: List<BackupPortableCoffeeNote>? = null
+)
+
+data class BackupPortableCoffeeRecipe(
+    val name: String,
+    val equipment: String? = null,
+    val beanSuggestion: String? = null,
+    val roastLevel: String? = null,
+    val flavorTags: String? = null,
+    val coffeeWeight: Float = 15f,
+    val grindSize: String? = null,
+    val waterTempMin: Int = 90,
+    val waterTempMax: Int = 92,
+    val waterMl: Int = 70,
+    val targetYieldMinG: Int = 25,
+    val targetYieldMaxG: Int = 30,
+    val autoStopSeconds: Int = 30,
+    val preparation: String? = null
+)
+
+data class BackupPortableCoffeeNote(
+    val recipeName: String = "",
+    val coffeeWeight: Float = 0f,
+    val grindSize: String? = null,
+    val waterTempMin: Int = 0,
+    val waterTempMax: Int = 0,
+    val waterMl: Int = 0,
+    val targetYieldMinG: Int = 0,
+    val targetYieldMaxG: Int = 0,
+    val actualYieldG: Int? = null,
+    val extractionSeconds: Int = 0,
+    val autoStopped: Boolean = true,
+    val totalSeconds: Int = 0,
+    val brewDate: Long = System.currentTimeMillis(),
+    val rating: Int = 0,
+    val review: String? = null,
+    val acidity: Int? = null,
+    val sweetness: Int? = null,
+    val bitterness: Int? = null,
+    val body: Int? = null,
+    val notes: String? = null
 )
 
 data class BackupMokaPotRecipe(
@@ -221,7 +268,9 @@ class RecipeBackupManager @Inject constructor(
         vietnameseDripRecipeDao: VietnameseDripRecipeDao? = null,
         vietnameseDripNoteDao: VietnameseDripNoteDao? = null,
         mokaPotRecipeDao: MokaPotRecipeDao? = null,
-        mokaPotNoteDao: MokaPotNoteDao? = null
+        mokaPotNoteDao: MokaPotNoteDao? = null,
+        portableCoffeeRecipeDao: PortableCoffeeRecipeDao? = null,
+        portableCoffeeNoteDao: PortableCoffeeNoteDao? = null
     ) = withContext(Dispatchers.IO) {
         try {
             val allRecipes = getAllNonDefaultRecipes(recipeDao)
@@ -257,6 +306,16 @@ class RecipeBackupManager @Inject constructor(
             } else {
                 existingBackup?.mokaPotNotes
             }
+            val pcRecipes = if (portableCoffeeRecipeDao != null) {
+                portableCoffeeRecipeDao.getAllRecipesOnce().filter { !it.isDefault }.map { it.toBackup() }
+            } else {
+                existingBackup?.portableCoffeeRecipes
+            }
+            val pcNotes = if (portableCoffeeNoteDao != null) {
+                portableCoffeeNoteDao.getAllNotesOnce().map { it.toBackup() }
+            } else {
+                existingBackup?.portableCoffeeNotes
+            }
             val data = BackupData(
                 recipes = allRecipes.map { (recipe, steps) ->
                     BackupRecipe(
@@ -291,7 +350,9 @@ class RecipeBackupManager @Inject constructor(
                 vietnameseDripRecipes = vnRecipes,
                 vietnameseDripNotes = vnNotes,
                 mokaPotRecipes = mkRecipes,
-                mokaPotNotes = mkNotes
+                mokaPotNotes = mkNotes,
+                portableCoffeeRecipes = pcRecipes,
+                portableCoffeeNotes = pcNotes
             )
             val json = gson.toJson(data)
             backupFile.writeText(json)
@@ -318,7 +379,9 @@ class RecipeBackupManager @Inject constructor(
         vietnameseDripRecipeDao: VietnameseDripRecipeDao? = null,
         vietnameseDripNoteDao: VietnameseDripNoteDao? = null,
         mokaPotRecipeDao: MokaPotRecipeDao? = null,
-        mokaPotNoteDao: MokaPotNoteDao? = null
+        mokaPotNoteDao: MokaPotNoteDao? = null,
+        portableCoffeeRecipeDao: PortableCoffeeRecipeDao? = null,
+        portableCoffeeNoteDao: PortableCoffeeNoteDao? = null
     ) = withContext(Dispatchers.IO) {
         try {
             if (!backupFile.exists()) {
@@ -414,6 +477,26 @@ class RecipeBackupManager @Inject constructor(
                         mokaPotNoteDao.insertNote(backup.toEntity())
                     }
                     Log.i(TAG, "Restored ${data.mokaPotNotes.size} moka pot notes from backup")
+                }
+            }
+
+            // 便携咖啡机配方：仅当本机没有用户自定义便携咖啡机配方时恢复
+            if (portableCoffeeRecipeDao != null && !data.portableCoffeeRecipes.isNullOrEmpty()) {
+                if (portableCoffeeRecipeDao.countUserRecipes() == 0) {
+                    data.portableCoffeeRecipes.forEach { backup ->
+                        portableCoffeeRecipeDao.insertRecipe(backup.toEntity())
+                    }
+                    Log.i(TAG, "Restored ${data.portableCoffeeRecipes.size} portable coffee recipes from backup")
+                }
+            }
+
+            // 便携咖啡机笔记：仅当本机没有便携咖啡机笔记时恢复，照片不打包进 JSON
+            if (portableCoffeeNoteDao != null && !data.portableCoffeeNotes.isNullOrEmpty()) {
+                if (portableCoffeeNoteDao.getAllNotesOnce().isEmpty()) {
+                    data.portableCoffeeNotes.forEach { backup ->
+                        portableCoffeeNoteDao.insertNote(backup.toEntity())
+                    }
+                    Log.i(TAG, "Restored ${data.portableCoffeeNotes.size} portable coffee notes from backup")
                 }
             }
         } catch (e: Exception) {
@@ -683,6 +766,89 @@ class RecipeBackupManager @Inject constructor(
         heatingSeconds = heatingSeconds,
         flowingSeconds = flowingSeconds,
         coolingSeconds = coolingSeconds,
+        totalSeconds = totalSeconds,
+        brewDate = brewDate,
+        rating = rating,
+        review = review.orEmpty(),
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes.orEmpty(),
+        photoPath = ""
+    )
+
+    private fun PortableCoffeeRecipeEntity.toBackup() = BackupPortableCoffeeRecipe(
+        name = name,
+        equipment = equipment,
+        beanSuggestion = beanSuggestion,
+        roastLevel = roastLevel,
+        flavorTags = flavorTags,
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize,
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        waterMl = waterMl,
+        targetYieldMinG = targetYieldMinG,
+        targetYieldMaxG = targetYieldMaxG,
+        autoStopSeconds = autoStopSeconds,
+        preparation = preparation
+    )
+
+    private fun BackupPortableCoffeeRecipe.toEntity() = PortableCoffeeRecipeEntity(
+        name = name,
+        equipment = equipment.orEmpty(),
+        beanSuggestion = beanSuggestion.orEmpty(),
+        roastLevel = roastLevel.orEmpty(),
+        flavorTags = flavorTags.orEmpty(),
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize.orEmpty(),
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        waterMl = waterMl,
+        targetYieldMinG = targetYieldMinG,
+        targetYieldMaxG = targetYieldMaxG,
+        autoStopSeconds = autoStopSeconds,
+        preparation = preparation.orEmpty(),
+        isDefault = false
+    )
+
+    private fun PortableCoffeeNoteEntity.toBackup() = BackupPortableCoffeeNote(
+        recipeName = recipeName,
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize,
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        waterMl = waterMl,
+        targetYieldMinG = targetYieldMinG,
+        targetYieldMaxG = targetYieldMaxG,
+        actualYieldG = actualYieldG,
+        extractionSeconds = extractionSeconds,
+        autoStopped = autoStopped,
+        totalSeconds = totalSeconds,
+        brewDate = brewDate,
+        rating = rating,
+        review = review,
+        acidity = acidity,
+        sweetness = sweetness,
+        bitterness = bitterness,
+        body = body,
+        notes = notes
+    )
+
+    private fun BackupPortableCoffeeNote.toEntity() = PortableCoffeeNoteEntity(
+        recipeId = null,
+        recipeName = recipeName,
+        coffeeWeight = coffeeWeight,
+        grindSize = grindSize.orEmpty(),
+        waterTempMin = waterTempMin,
+        waterTempMax = waterTempMax,
+        waterMl = waterMl,
+        targetYieldMinG = targetYieldMinG,
+        targetYieldMaxG = targetYieldMaxG,
+        actualYieldG = actualYieldG,
+        extractionSeconds = extractionSeconds,
+        autoStopped = autoStopped,
         totalSeconds = totalSeconds,
         brewDate = brewDate,
         rating = rating,

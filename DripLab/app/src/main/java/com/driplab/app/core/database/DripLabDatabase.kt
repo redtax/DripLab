@@ -9,6 +9,8 @@ import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.MokaPotNoteDao
 import com.driplab.app.core.database.dao.MokaPotRecipeDao
+import com.driplab.app.core.database.dao.PortableCoffeeNoteDao
+import com.driplab.app.core.database.dao.PortableCoffeeRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
@@ -17,6 +19,8 @@ import com.driplab.app.core.database.entity.FrenchPressNoteEntity
 import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
 import com.driplab.app.core.database.entity.MokaPotNoteEntity
 import com.driplab.app.core.database.entity.MokaPotRecipeEntity
+import com.driplab.app.core.database.entity.PortableCoffeeNoteEntity
+import com.driplab.app.core.database.entity.PortableCoffeeRecipeEntity
 import com.driplab.app.core.database.entity.RecipeEntity
 import com.driplab.app.core.database.entity.RecipeStepEntity
 import com.driplab.app.core.database.entity.VietnameseDripNoteEntity
@@ -32,9 +36,11 @@ import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
         VietnameseDripRecipeEntity::class,
         VietnameseDripNoteEntity::class,
         MokaPotRecipeEntity::class,
-        MokaPotNoteEntity::class
+        MokaPotNoteEntity::class,
+        PortableCoffeeRecipeEntity::class,
+        PortableCoffeeNoteEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -46,6 +52,8 @@ abstract class DripLabDatabase : RoomDatabase() {
     abstract fun vietnameseDripNoteDao(): VietnameseDripNoteDao
     abstract fun mokaPotRecipeDao(): MokaPotRecipeDao
     abstract fun mokaPotNoteDao(): MokaPotNoteDao
+    abstract fun portableCoffeeRecipeDao(): PortableCoffeeRecipeDao
+    abstract fun portableCoffeeNoteDao(): PortableCoffeeNoteDao
 
     companion object {
         val MIGRATION_4_5 = object : Migration(4, 5) {
@@ -241,6 +249,59 @@ abstract class DripLabDatabase : RoomDatabase() {
                         "FOREIGN KEY(`recipeId`) REFERENCES `moka_pot_recipes`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)"
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_moka_pot_notes_recipeId` ON `moka_pot_notes` (`recipeId`)")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `portable_coffee_recipes` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`equipment` TEXT NOT NULL, " +
+                        "`beanSuggestion` TEXT NOT NULL, " +
+                        "`roastLevel` TEXT NOT NULL, " +
+                        "`flavorTags` TEXT NOT NULL, " +
+                        "`coffeeWeight` REAL NOT NULL, " +
+                        "`grindSize` TEXT NOT NULL, " +
+                        "`waterTempMin` INTEGER NOT NULL, " +
+                        "`waterTempMax` INTEGER NOT NULL, " +
+                        "`waterMl` INTEGER NOT NULL, " +
+                        "`targetYieldMinG` INTEGER NOT NULL, " +
+                        "`targetYieldMaxG` INTEGER NOT NULL, " +
+                        "`autoStopSeconds` INTEGER NOT NULL, " +
+                        "`preparation` TEXT NOT NULL, " +
+                        "`isDefault` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `portable_coffee_notes` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`recipeId` INTEGER, " +
+                        "`recipeName` TEXT NOT NULL, " +
+                        "`coffeeWeight` REAL NOT NULL, " +
+                        "`grindSize` TEXT NOT NULL, " +
+                        "`waterTempMin` INTEGER NOT NULL, " +
+                        "`waterTempMax` INTEGER NOT NULL, " +
+                        "`waterMl` INTEGER NOT NULL, " +
+                        "`targetYieldMinG` INTEGER NOT NULL, " +
+                        "`targetYieldMaxG` INTEGER NOT NULL, " +
+                        "`actualYieldG` INTEGER, " +
+                        "`extractionSeconds` INTEGER NOT NULL, " +
+                        "`autoStopped` INTEGER NOT NULL, " +
+                        "`totalSeconds` INTEGER NOT NULL, " +
+                        "`brewDate` INTEGER NOT NULL, " +
+                        "`rating` INTEGER NOT NULL, " +
+                        "`review` TEXT NOT NULL, " +
+                        "`acidity` INTEGER, " +
+                        "`sweetness` INTEGER, " +
+                        "`bitterness` INTEGER, " +
+                        "`body` INTEGER, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`photoPath` TEXT NOT NULL, " +
+                        "FOREIGN KEY(`recipeId`) REFERENCES `portable_coffee_recipes`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_portable_coffee_notes_recipeId` ON `portable_coffee_notes` (`recipeId`)")
             }
         }
     }
