@@ -85,7 +85,11 @@ class PortableCoffeeNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 
     private fun PortableCoffeeNote.toEntity() = PortableCoffeeNoteEntity(
@@ -112,6 +116,10 @@ class PortableCoffeeNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 }

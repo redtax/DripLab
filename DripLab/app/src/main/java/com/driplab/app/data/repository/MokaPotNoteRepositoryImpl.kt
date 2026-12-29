@@ -85,7 +85,11 @@ class MokaPotNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 
     private fun MokaPotNote.toEntity() = MokaPotNoteEntity(
@@ -112,6 +116,10 @@ class MokaPotNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 }

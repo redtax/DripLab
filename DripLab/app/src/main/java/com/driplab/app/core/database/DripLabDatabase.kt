@@ -46,7 +46,7 @@ import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
         CoffeeBeanEntity::class,
         OptionLibraryEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -369,6 +369,23 @@ abstract class DripLabDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_option_library_category_value` " +
                         "ON `option_library` (`category`, `value`)"
                 )
+            }
+        }
+
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "brew_notes",
+                    "french_press_notes",
+                    "vietnamese_drip_notes",
+                    "moka_pot_notes",
+                    "portable_coffee_notes"
+                ).forEach { table ->
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `beanBrand` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `beanSpecies` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `beanRoastLevel` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `beanProcessMethod` TEXT NOT NULL DEFAULT ''")
+                }
             }
         }
     }

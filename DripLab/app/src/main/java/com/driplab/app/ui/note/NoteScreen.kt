@@ -512,6 +512,23 @@ private fun TimelineNoteCard(
                     }
                 }
 
+                val beanLine = listOf(
+                    entry.beanBrand,
+                    entry.beanSpecies,
+                    entry.beanRoastLevel,
+                    entry.beanProcessMethod
+                ).filter { it.isNotBlank() }.joinToString(" · ")
+                if (beanLine.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = beanLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(4.dp))
 
                 if (isVietnamese) {

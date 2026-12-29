@@ -59,6 +59,10 @@ class PortableCoffeeNoteEditViewModel @Inject constructor(
     fun updateBody(v: Int?) = update { it.copy(body = v) }
     fun updateReview(v: String) = update { it.copy(review = v) }
     fun updateNotes(v: String) = update { it.copy(notes = v) }
+    fun updateBeanBrand(v: String) = update { it.copy(beanBrand = v) }
+    fun updateBeanSpecies(v: String) = update { it.copy(beanSpecies = v) }
+    fun updateBeanRoastLevel(v: String) = update { it.copy(beanRoastLevel = v) }
+    fun updateBeanProcessMethod(v: String) = update { it.copy(beanProcessMethod = v) }
 
     fun addPhoto(path: String) {
         val note = _state.value.note ?: return

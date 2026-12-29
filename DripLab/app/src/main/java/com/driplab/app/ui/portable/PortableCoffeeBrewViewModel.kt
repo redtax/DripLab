@@ -11,6 +11,10 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.driplab.app.core.bean.BrewBeanPrep
+import com.driplab.app.core.bean.CoffeeBeanUtils
+import com.driplab.app.core.database.dao.CoffeeBeanDao
+import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.driplab.app.core.theme.ThemeManager
@@ -56,7 +60,11 @@ data class PortableCoffeeBrewUiState(
     val showPhotoConfirm: Boolean = false,
     val showYieldPrompt: Boolean = false,
     val pendingPhotoPath: String? = null,
-    val noteSaved: Boolean = false
+    val noteSaved: Boolean = false,
+    val beans: List<CoffeeBeanEntity> = emptyList(),
+    val showBeanPicker: Boolean = false,
+    val selectedBean: CoffeeBeanEntity? = null,
+    val prepDone: Boolean = false
 )
 
 @HiltViewModel
@@ -66,7 +74,8 @@ class PortableCoffeeBrewViewModel @Inject constructor(
     private val themeManager: ThemeManager,
     private val activeMethodSession: ActiveMethodSession,
     private val portableCoffeeSession: PortableCoffeeSession,
-    @ApplicationContext private val appContext: Context
+    @ApplicationContext private val appContext: Context,
+    private val coffeeBeanDao: CoffeeBeanDao
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PortableCoffeeBrewUiState())
@@ -90,6 +99,7 @@ class PortableCoffeeBrewViewModel @Inject constructor(
         observeResetSignal()
         initTts()
         initSoundPool()
+        observeBeans()
     }
 
     private fun observeRecipes() {
@@ -143,6 +153,43 @@ class PortableCoffeeBrewViewModel @Inject constructor(
         }
     }
 
+    private val beanPrep = BrewBeanPrep(coffeeBeanDao)
+
+    private fun observeBeans() {
+        viewModelScope.launch {
+            coffeeBeanDao.observeAll().collect { list ->
+                _uiState.value = _uiState.value.copy(beans = list)
+            }
+        }
+    }
+
+    fun onPrepareClick() {
+        speakPreparation()
+        _uiState.value = _uiState.value.copy(showBeanPicker = true)
+    }
+
+    fun dismissBeanPicker() {
+        _uiState.value = _uiState.value.copy(showBeanPicker = false)
+    }
+
+    fun confirmBeanSelection(bean: CoffeeBeanEntity?) {
+        val grams = _uiState.value.recipe?.coffeeWeight ?: 0f
+        viewModelScope.launch {
+            val latest = beanPrep.confirm(bean, grams)
+            val msg = if (latest != null) {
+                "已从豆仓扣除 ${CoffeeBeanUtils.formatAmount(grams)}g，剩余 ${CoffeeBeanUtils.formatAmount(latest.remainingGrams)}g"
+            } else {
+                "本次不使用豆仓咖啡豆"
+            }
+            _uiState.value = _uiState.value.copy(
+                showBeanPicker = false,
+                selectedBean = latest,
+                prepDone = true,
+                toastMessage = msg
+            )
+        }
+    }
+
     fun speakPreparation() {
         val prepText = _uiState.value.recipe?.preparation?.trim().orEmpty()
         if (prepText.isEmpty()) {
@@ -168,6 +215,11 @@ class PortableCoffeeBrewViewModel @Inject constructor(
     }
 
     fun startBrewing() {
+        if (!_uiState.value.prepDone) {
+            _uiState.value = _uiState.value.copy(toastMessage = "请先点击准备并选择咖啡豆")
+            return
+        }
+        beanPrep.markStarted()
         val recipe = _uiState.value.recipe ?: return
         if (!isTtsReady) initTts()
         timerJob?.cancel()
@@ -270,7 +322,11 @@ class PortableCoffeeBrewViewModel @Inject constructor(
             autoStopped = autoStopped,
             totalSeconds = state.elapsedSeconds,
             brewDate = System.currentTimeMillis(),
-            photoPath = ""
+            photoPath = "",
+            beanBrand = beanPrep.selectedBean?.brand.orEmpty(),
+            beanSpecies = beanPrep.selectedBean?.species.orEmpty(),
+            beanRoastLevel = beanPrep.selectedBean?.roastLevel.orEmpty(),
+            beanProcessMethod = beanPrep.selectedBean?.processMethod.orEmpty()
         )
         savedNote = note
         pendingSaveJob = viewModelScope.launch {
@@ -305,6 +361,7 @@ class PortableCoffeeBrewViewModel @Inject constructor(
     }
 
     fun confirmEnd() {
+        viewModelScope.launch { beanPrep.reset() }
         timerJob?.cancel()
         deletePendingPhotoFile()
         activeMethodSession.setBrewInProgress(false)
@@ -314,6 +371,7 @@ class PortableCoffeeBrewViewModel @Inject constructor(
             recipe = recipe,
             recipes = _uiState.value.recipes,
             alertMode = _uiState.value.alertMode,
+            beans = _uiState.value.beans,
             remainingSeconds = recipe?.autoStopSeconds ?: 30
         )
     }
@@ -394,6 +452,7 @@ class PortableCoffeeBrewViewModel @Inject constructor(
     }
 
     private fun resetInternal() {
+        viewModelScope.launch { beanPrep.reset() }
         timerJob?.cancel()
         deletePendingPhotoFile()
         activeMethodSession.setBrewInProgress(false)
@@ -403,6 +462,7 @@ class PortableCoffeeBrewViewModel @Inject constructor(
             recipe = recipe,
             recipes = _uiState.value.recipes,
             alertMode = _uiState.value.alertMode,
+            beans = _uiState.value.beans,
             remainingSeconds = recipe?.autoStopSeconds ?: 30
         )
     }

@@ -67,7 +67,11 @@ class BrewNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 
     private fun BrewNote.toEntity() = BrewNoteEntity(
@@ -90,6 +94,10 @@ class BrewNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 }

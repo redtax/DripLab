@@ -71,7 +71,11 @@ class FrenchPressNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 
     private fun FrenchPressNote.toEntity() = FrenchPressNoteEntity(
@@ -96,6 +100,10 @@ class FrenchPressNoteRepositoryImpl @Inject constructor(
         body = body,
         notes = notes,
         photoPath = photoPath,
-        photoPaths = photoPaths
+        photoPaths = photoPaths,
+        beanBrand = beanBrand,
+        beanSpecies = beanSpecies,
+        beanRoastLevel = beanRoastLevel,
+        beanProcessMethod = beanProcessMethod
     )
 }

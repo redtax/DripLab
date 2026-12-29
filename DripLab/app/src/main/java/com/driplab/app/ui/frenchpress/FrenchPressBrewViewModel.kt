@@ -11,6 +11,10 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.driplab.app.core.bean.BrewBeanPrep
+import com.driplab.app.core.bean.CoffeeBeanUtils
+import com.driplab.app.core.database.dao.CoffeeBeanDao
+import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.driplab.app.core.theme.ThemeManager
@@ -59,7 +63,11 @@ data class FrenchPressBrewUiState(
     val showPhotoPrompt: Boolean = false,
     val showPhotoConfirm: Boolean = false,
     val pendingPhotoPath: String? = null,
-    val noteSaved: Boolean = false
+    val noteSaved: Boolean = false,
+    val beans: List<CoffeeBeanEntity> = emptyList(),
+    val showBeanPicker: Boolean = false,
+    val selectedBean: CoffeeBeanEntity? = null,
+    val prepDone: Boolean = false
 )
 
 @HiltViewModel
@@ -69,7 +77,8 @@ class FrenchPressBrewViewModel @Inject constructor(
     private val themeManager: ThemeManager,
     private val activeMethodSession: ActiveMethodSession,
     private val frenchPressSession: FrenchPressSession,
-    @ApplicationContext private val appContext: Context
+    @ApplicationContext private val appContext: Context,
+    private val coffeeBeanDao: CoffeeBeanDao
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FrenchPressBrewUiState())
@@ -91,6 +100,7 @@ class FrenchPressBrewViewModel @Inject constructor(
         observeResetSignal()
         initTts()
         initSoundPool()
+        observeBeans()
     }
 
     private fun observeRecipes() {
@@ -140,6 +150,43 @@ class FrenchPressBrewViewModel @Inject constructor(
         }
     }
 
+    private val beanPrep = BrewBeanPrep(coffeeBeanDao)
+
+    private fun observeBeans() {
+        viewModelScope.launch {
+            coffeeBeanDao.observeAll().collect { list ->
+                _uiState.value = _uiState.value.copy(beans = list)
+            }
+        }
+    }
+
+    fun onPrepareClick() {
+        speakPreparation()
+        _uiState.value = _uiState.value.copy(showBeanPicker = true)
+    }
+
+    fun dismissBeanPicker() {
+        _uiState.value = _uiState.value.copy(showBeanPicker = false)
+    }
+
+    fun confirmBeanSelection(bean: CoffeeBeanEntity?) {
+        val grams = _uiState.value.recipe?.coffeeWeight ?: 0f
+        viewModelScope.launch {
+            val latest = beanPrep.confirm(bean, grams)
+            val msg = if (latest != null) {
+                "已从豆仓扣除 ${CoffeeBeanUtils.formatAmount(grams)}g，剩余 ${CoffeeBeanUtils.formatAmount(latest.remainingGrams)}g"
+            } else {
+                "本次不使用豆仓咖啡豆"
+            }
+            _uiState.value = _uiState.value.copy(
+                showBeanPicker = false,
+                selectedBean = latest,
+                prepDone = true,
+                toastMessage = msg
+            )
+        }
+    }
+
     // ──────────────────────── 准备阶段 ────────────────────────
 
     fun speakPreparation() {
@@ -176,6 +223,11 @@ class FrenchPressBrewViewModel @Inject constructor(
     // ──────────────────────── 冲煮流程 ────────────────────────
 
     fun startBrewing() {
+        if (!_uiState.value.prepDone) {
+            _uiState.value = _uiState.value.copy(toastMessage = "请先点击准备并选择咖啡豆")
+            return
+        }
+        beanPrep.markStarted()
         val recipe = _uiState.value.recipe ?: return
         if (!isTtsReady) initTts()
         timerJob?.cancel()
@@ -309,6 +361,7 @@ class FrenchPressBrewViewModel @Inject constructor(
     }
 
     fun confirmEnd() {
+        viewModelScope.launch { beanPrep.reset() }
         timerJob?.cancel()
         deletePendingPhotoFile()
         savedNote = null
@@ -317,7 +370,8 @@ class FrenchPressBrewViewModel @Inject constructor(
         _uiState.value = FrenchPressBrewUiState(
             recipe = recipe,
             recipes = _uiState.value.recipes,
-            alertMode = _uiState.value.alertMode
+            alertMode = _uiState.value.alertMode,
+            beans = _uiState.value.beans
         )
     }
 
@@ -415,7 +469,11 @@ class FrenchPressBrewViewModel @Inject constructor(
             pressActualSeconds = state.pressElapsedSeconds,
             totalSeconds = state.totalElapsedSeconds,
             brewDate = System.currentTimeMillis(),
-            photoPath = ""
+            photoPath = "",
+            beanBrand = beanPrep.selectedBean?.brand.orEmpty(),
+            beanSpecies = beanPrep.selectedBean?.species.orEmpty(),
+            beanRoastLevel = beanPrep.selectedBean?.roastLevel.orEmpty(),
+            beanProcessMethod = beanPrep.selectedBean?.processMethod.orEmpty()
         )
         savedNote = note
         pendingSaveJob = viewModelScope.launch {
@@ -444,6 +502,7 @@ class FrenchPressBrewViewModel @Inject constructor(
     }
 
     private fun resetBrewInternal() {
+        viewModelScope.launch { beanPrep.reset() }
         timerJob?.cancel()
         deletePendingPhotoFile()
         savedNote = null
@@ -452,7 +511,8 @@ class FrenchPressBrewViewModel @Inject constructor(
         _uiState.value = FrenchPressBrewUiState(
             recipe = recipe,
             recipes = _uiState.value.recipes,
-            alertMode = _uiState.value.alertMode
+            alertMode = _uiState.value.alertMode,
+            beans = _uiState.value.beans
         )
     }
 

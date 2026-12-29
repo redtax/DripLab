@@ -79,7 +79,8 @@ object AppModule {
             DripLabDatabase.MIGRATION_10_11,
             DripLabDatabase.MIGRATION_11_12,
             DripLabDatabase.MIGRATION_12_13,
-            DripLabDatabase.MIGRATION_13_14
+            DripLabDatabase.MIGRATION_13_14,
+            DripLabDatabase.MIGRATION_14_15
         ).build()
         presetInitializer.initialize(db)
         frenchPressPresetInitializer.initialize(db)

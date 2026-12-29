@@ -115,6 +115,14 @@ fun VietnameseDripNoteEditScreen(
                     }
                 }
                 item {
+                    NoteEditFormCard("豆仓咖啡豆") {
+                        NoteTextField("品牌", note.beanBrand, viewModel::updateBeanBrand)
+                        NoteTextField("豆种/型号/俗名", note.beanSpecies, viewModel::updateBeanSpecies)
+                        NoteTextField("烘焙度", note.beanRoastLevel, viewModel::updateBeanRoastLevel)
+                        NoteTextField("处理法", note.beanProcessMethod, viewModel::updateBeanProcessMethod)
+                    }
+                }
+                item {
                     NoteEditFormCard("品鉴") {
                         NoteRatingRow(note.rating, viewModel::updateRating)
                         NoteSensorySlider("酸度", note.acidity, viewModel::updateAcidity)

@@ -40,5 +40,9 @@ data class VietnameseDripNoteEntity(
     val body: Int? = null,
     val notes: String = "",
     val photoPath: String = "",
-    val photoPaths: String = ""
+    val photoPaths: String = "",
+    val beanBrand: String = "",
+    val beanSpecies: String = "",
+    val beanRoastLevel: String = "",
+    val beanProcessMethod: String = ""
 )

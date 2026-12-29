@@ -206,6 +206,16 @@ fun MokaPotBrewScreen(
         )
     }
 
+    if (state.showBeanPicker) {
+        com.driplab.app.ui.components.BeanSelectionDialog(
+            beans = state.beans,
+            selectedBeanId = state.selectedBean?.id,
+            requiredGrams = state.recipe?.coffeeWeight ?: 0f,
+            onConfirm = { bean -> viewModel.confirmBeanSelection(bean) },
+            onDismiss = { viewModel.dismissBeanPicker() }
+        )
+    }
+
     if (state.showPhotoPrompt) {
         AlertDialog(
             onDismissRequest = { viewModel.skipPhoto() },
@@ -373,7 +383,7 @@ private fun MokaControlSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = { viewModel.speakPreparation() },
+                    onClick = { viewModel.onPrepareClick() },
                     modifier = Modifier.weight(1f).height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
