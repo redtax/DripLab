@@ -517,7 +517,7 @@ private fun TimelineNoteCard(
                     entry.beanSpecies,
                     entry.beanRoastLevel,
                     entry.beanProcessMethod
-                ).filter { it.isNotBlank() }.joinToString(" · ")
+                ).filter { it.isNotBlank() }.joinToString(" / ")
                 if (beanLine.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(

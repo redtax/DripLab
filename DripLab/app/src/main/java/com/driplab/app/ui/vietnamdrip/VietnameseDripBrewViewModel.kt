@@ -164,7 +164,12 @@ class VietnameseDripBrewViewModel @Inject constructor(
 
     fun onPrepareClick() {
         speakPreparation()
-        _uiState.value = _uiState.value.copy(showBeanPicker = true)
+        val hasBeans = _uiState.value.beans.any { !it.archived }
+        if (hasBeans) {
+            _uiState.value = _uiState.value.copy(showBeanPicker = true)
+        } else {
+            confirmBeanSelection(null)
+        }
     }
 
     fun dismissBeanPicker() {

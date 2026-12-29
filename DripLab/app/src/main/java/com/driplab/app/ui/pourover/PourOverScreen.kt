@@ -276,13 +276,14 @@ private fun BrewControlSection(
                     onClick = { viewModel.onPrepareClick() },
                     modifier = Modifier.weight(1f).height(56.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
                     Text("准备", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 }
                 Button(
                     onClick = { viewModel.startBrewing() },
+                    enabled = state.prepDone,
                     modifier = Modifier.weight(3f).height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
