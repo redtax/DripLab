@@ -23,13 +23,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.CoffeeMaker
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiFoodBeverage
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -378,7 +383,7 @@ private fun TenDayHeaderRow(row: TimelineRow.TenDayHeader, onClick: () -> Unit) 
         )
         Spacer(modifier = Modifier.width(2.dp))
         Text(
-            "${tenDayLabel(row.period)} · ${row.count} 条",
+            "${row.month}月${tenDayLabel(row.period)} · ${row.count} 条",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -410,6 +415,13 @@ private fun TimelineNoteCard(
         isMokaPot -> "摩卡壶"
         isPortable -> "便携咖啡"
         else -> "手冲"
+    }
+    val badgeIcon = when {
+        isFrenchPress -> Icons.Default.LocalCafe
+        isVietnamese -> Icons.Default.EmojiFoodBeverage
+        isMokaPot -> Icons.Default.CoffeeMaker
+        isPortable -> Icons.Default.Coffee
+        else -> Icons.Default.WaterDrop
     }
     val photoPaths = remember(entry.photoPath, entry.photoPaths) {
         com.driplab.app.core.photo.NotePhotoUtils.parsePhotoPaths(entry.photoPath, entry.photoPaths)
@@ -444,12 +456,23 @@ private fun TimelineNoteCard(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = badgeText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = null,
+                            tint = badgeColor,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = badgeText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor
+                        )
+                    }
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
