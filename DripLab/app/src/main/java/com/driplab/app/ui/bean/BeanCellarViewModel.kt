@@ -7,6 +7,8 @@ import com.driplab.app.core.database.dao.CoffeeBeanDao
 import com.driplab.app.core.database.dao.OptionLibraryDao
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.core.database.entity.OptionLibraryEntity
+import com.driplab.app.data.BeanLibraryCategory
+import com.driplab.app.data.BeanLibraryPresets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +50,13 @@ class BeanCellarViewModel @Inject constructor(
         }
         viewModelScope.launch {
             optionLibraryDao.observeAll().collect { options ->
-                _uiState.value = _uiState.value.copy(library = options)
+                val sorted = options.groupBy { it.category }.flatMap { (category, list) ->
+                    if (category == BeanLibraryCategory.BRAND) {
+                        val byValue = list.associateBy { it.value }
+                        BeanLibraryPresets.sortBrands(list.map { it.value }).mapNotNull { byValue[it] }
+                    } else list
+                }
+                _uiState.value = _uiState.value.copy(library = sorted)
             }
         }
     }

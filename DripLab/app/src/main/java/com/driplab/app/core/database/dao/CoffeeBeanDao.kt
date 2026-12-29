@@ -17,6 +17,9 @@ interface CoffeeBeanDao {
     @Query("SELECT * FROM coffee_beans WHERE id = :id")
     suspend fun getById(id: Long): CoffeeBeanEntity?
 
+    @Query("SELECT DISTINCT roaster FROM coffee_beans WHERE brand = :brand AND roaster != ''")
+    suspend fun getRoastersByBrand(brand: String): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(bean: CoffeeBeanEntity): Long
 

@@ -10,6 +10,7 @@ import com.driplab.app.core.database.dao.OptionLibraryDao
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.core.database.entity.OptionLibraryEntity
 import com.driplab.app.data.BeanLibraryCategory
+import com.driplab.app.data.BeanLibraryPresets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -68,9 +69,13 @@ class BeanEditViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             optionLibraryDao.observeAll().collect { options ->
-                _uiState.value = _uiState.value.copy(
-                    library = options.groupBy { it.category }
-                )
+                val grouped = options.groupBy { it.category }.mapValues { (category, list) ->
+                    if (category == BeanLibraryCategory.BRAND) {
+                        val byValue = list.associateBy { it.value }
+                        BeanLibraryPresets.sortBrands(list.map { it.value }).mapNotNull { byValue[it] }
+                    } else list
+                }
+                _uiState.value = _uiState.value.copy(library = grouped)
             }
         }
     }
@@ -121,7 +126,37 @@ class BeanEditViewModel @Inject constructor(
     private fun amountText(grams: Float, unit: String): String =
         if (grams <= 0f) "" else CoffeeBeanUtils.formatAmount(CoffeeBeanUtils.fromGrams(grams, unit))
 
-    fun setBrand(v: String) { _uiState.value = _uiState.value.copy(brand = v) }
+    fun setBrand(v: String) {
+        val state = _uiState.value
+        val mapped = BeanLibraryPresets.roasterForBrand(v)
+        _uiState.value = state.copy(
+            brand = v,
+            roaster = mapped ?: state.roaster
+        )
+        if (v.isBlank()) return
+        viewModelScope.launch {
+            val found = linkedSetOf<String>()
+            mapped?.let { found.add(it) }
+            runCatching { coffeeBeanDao.getRoastersByBrand(v.trim()) }
+                .getOrDefault(emptyList())
+                .forEach { if (it.isNotBlank()) found.add(it.trim()) }
+            val now = System.currentTimeMillis()
+            found.forEach { roaster ->
+                optionLibraryDao.insertIgnore(
+                    OptionLibraryEntity(
+                        category = BeanLibraryCategory.ROASTER,
+                        value = roaster,
+                        isPreset = true,
+                        createdAt = now
+                    )
+                )
+            }
+            val latest = _uiState.value
+            if (mapped == null && latest.brand == v && latest.roaster.isBlank() && found.isNotEmpty()) {
+                _uiState.value = latest.copy(roaster = found.first())
+            }
+        }
+    }
     fun setVariety(v: String) { _uiState.value = _uiState.value.copy(variety = v) }
     fun setSpecies(v: String) { _uiState.value = _uiState.value.copy(species = v) }
     fun setRoastLevel(v: String) { _uiState.value = _uiState.value.copy(roastLevel = v) }
@@ -353,6 +388,7 @@ class BeanEditViewModel @Inject constructor(
         add(BeanLibraryCategory.SPECIES, state.species)
         add(BeanLibraryCategory.ROAST, state.roastLevel)
         add(BeanLibraryCategory.PROCESS, state.processMethod)
+        add(BeanLibraryCategory.ROASTER, state.roaster)
         state.flavors.forEach { add(BeanLibraryCategory.FLAVOR, it) }
         pairs.forEach { (category, value) ->
             optionLibraryDao.insertIgnore(

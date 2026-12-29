@@ -380,12 +380,11 @@ fun BeanEditScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
-                OutlinedTextField(
+                SelfLearningField(
+                    label = "烘焙商",
                     value = state.roaster,
-                    onValueChange = { viewModel.setRoaster(it) },
-                    label = { Text("烘焙商") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    onChange = { viewModel.setRoaster(it) },
+                    options = state.library[BeanLibraryCategory.ROASTER].orEmpty()
                 )
             }
 

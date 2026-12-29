@@ -1,5 +1,8 @@
 package com.driplab.app.data
 
+import java.text.Collator
+import java.util.Locale
+
 object BeanLibraryCategory {
     const val BRAND = "brand"
     const val VARIETY = "variety"
@@ -7,8 +10,9 @@ object BeanLibraryCategory {
     const val ROAST = "roast"
     const val PROCESS = "process"
     const val FLAVOR = "flavor"
+    const val ROASTER = "roaster"
 
-    val all = listOf(BRAND, VARIETY, SPECIES, ROAST, PROCESS, FLAVOR)
+    val all = listOf(BRAND, VARIETY, SPECIES, ROAST, PROCESS, FLAVOR, ROASTER)
 
     fun label(category: String): String = when (category) {
         BRAND -> "品牌"
@@ -17,17 +21,41 @@ object BeanLibraryCategory {
         ROAST -> "烘焙度"
         PROCESS -> "处理法"
         FLAVOR -> "风味描述"
+        ROASTER -> "烘焙商"
         else -> category
     }
 }
 
 object BeanLibraryPresets {
+    private val brandValues = listOf(
+        "星巴克", "瑞幸", "Manner", "Seesaw", "Peet's", "Lavazza", "illy",
+        "三顿半", "永璞", "明谦", "治光师", "辛鹿", "前街咖啡", "Fisher Coffee",
+        "Tims", "Costa", "隅田川", "时萃", "乔治队长", "捌比特", "无印良品", "山姆",
+        "豆叔（UNCLE BEAN）", "云滋云味"
+    )
+
+    /** 品牌到固定烘焙商的映射，选择品牌时用于自动填充并加入系统预设 */
+    val brandRoasters: Map<String, String> = brandValues.associateWith { brand ->
+        when (brand) {
+            "豆叔（UNCLE BEAN）" -> "豆叔"
+            else -> brand
+        }
+    }
+
+    fun sortBrands(values: List<String>): List<String> {
+        val collator = Collator.getInstance(Locale.CHINA)
+        return values.sortedWith { a, b -> collator.compare(a, b) }
+    }
+
+    fun roasterForBrand(brand: String): String? {
+        val key = brand.trim()
+        if (key.isEmpty()) return null
+        return brandRoasters.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
+    }
+
     val presets: Map<String, List<String>> = mapOf(
-        BeanLibraryCategory.BRAND to listOf(
-            "星巴克", "瑞幸", "Manner", "Seesaw", "Peet's", "Lavazza", "illy",
-            "三顿半", "永璞", "明谦", "治光师", "辛鹿", "前街咖啡", "Fisher Coffee",
-            "Tims", "Costa", "隅田川", "时萃", "乔治队长", "捌比特", "无印良品", "山姆"
-        ),
+        BeanLibraryCategory.BRAND to sortBrands(brandValues),
+        BeanLibraryCategory.ROASTER to sortBrands(brandRoasters.values.distinct()),
         BeanLibraryCategory.VARIETY to listOf(
             "阿拉比卡", "罗布斯塔", "利比里卡", "埃塞俄比亚原生种", "铁皮卡", "波旁",
             "黄波旁", "红波旁", "卡杜拉", "卡杜艾", "瑰夏", "帕卡马拉", "SL28", "SL34",
