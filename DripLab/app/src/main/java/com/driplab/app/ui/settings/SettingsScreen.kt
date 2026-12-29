@@ -24,6 +24,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -75,7 +77,10 @@ import com.driplab.app.domain.model.AlertMode
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel = hiltViewModel(),
+    onOpenBeanCellar: () -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsState()
     val backupState by viewModel.backupState.collectAsState()
 
@@ -103,6 +108,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
+            BeanCellarEntrySection(onClick = onOpenBeanCellar)
+            Spacer(modifier = Modifier.height(16.dp))
             ThemeSection(state.theme, state.darkTheme, viewModel)
             Spacer(modifier = Modifier.height(16.dp))
             AlertModeSection(state.alertMode, state.bgMusicUri, viewModel)
@@ -117,6 +124,44 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             AboutSection()
+        }
+    }
+}
+
+@Composable
+private fun BeanCellarEntrySection(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Coffee,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "我的豆仓",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "管理咖啡豆库存、烘焙信息与冲煮建议",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.Default.KeyboardArrowRight,
+                contentDescription = "进入我的豆仓",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

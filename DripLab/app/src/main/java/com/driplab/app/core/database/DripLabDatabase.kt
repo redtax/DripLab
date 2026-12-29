@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.driplab.app.core.database.dao.BrewNoteDao
+import com.driplab.app.core.database.dao.CoffeeBeanDao
+import com.driplab.app.core.database.dao.OptionLibraryDao
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.MokaPotNoteDao
@@ -15,6 +17,8 @@ import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.core.database.entity.BrewNoteEntity
+import com.driplab.app.core.database.entity.CoffeeBeanEntity
+import com.driplab.app.core.database.entity.OptionLibraryEntity
 import com.driplab.app.core.database.entity.FrenchPressNoteEntity
 import com.driplab.app.core.database.entity.FrenchPressRecipeEntity
 import com.driplab.app.core.database.entity.MokaPotNoteEntity
@@ -38,9 +42,11 @@ import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
         MokaPotRecipeEntity::class,
         MokaPotNoteEntity::class,
         PortableCoffeeRecipeEntity::class,
-        PortableCoffeeNoteEntity::class
+        PortableCoffeeNoteEntity::class,
+        CoffeeBeanEntity::class,
+        OptionLibraryEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -54,6 +60,8 @@ abstract class DripLabDatabase : RoomDatabase() {
     abstract fun mokaPotNoteDao(): MokaPotNoteDao
     abstract fun portableCoffeeRecipeDao(): PortableCoffeeRecipeDao
     abstract fun portableCoffeeNoteDao(): PortableCoffeeNoteDao
+    abstract fun coffeeBeanDao(): CoffeeBeanDao
+    abstract fun optionLibraryDao(): OptionLibraryDao
 
     companion object {
         val MIGRATION_4_5 = object : Migration(4, 5) {
@@ -316,6 +324,51 @@ abstract class DripLabDatabase : RoomDatabase() {
                 ).forEach { table ->
                     db.execSQL("ALTER TABLE `$table` ADD COLUMN `photoPaths` TEXT NOT NULL DEFAULT ''")
                 }
+            }
+        }
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `coffee_beans` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`brand` TEXT NOT NULL, " +
+                        "`variety` TEXT NOT NULL, " +
+                        "`species` TEXT NOT NULL, " +
+                        "`roastLevel` TEXT NOT NULL, " +
+                        "`processMethod` TEXT NOT NULL, " +
+                        "`flavors` TEXT NOT NULL, " +
+                        "`purchaseDate` INTEGER NOT NULL, " +
+                        "`roastDate` INTEGER NOT NULL, " +
+                        "`shelfLife` TEXT NOT NULL, " +
+                        "`licenseNumber` TEXT NOT NULL, " +
+                        "`producer` TEXT NOT NULL, " +
+                        "`processingStation` TEXT NOT NULL, " +
+                        "`roaster` TEXT NOT NULL, " +
+                        "`totalGrams` REAL NOT NULL, " +
+                        "`usedGrams` REAL NOT NULL, " +
+                        "`remainingGrams` REAL NOT NULL, " +
+                        "`displayUnit` TEXT NOT NULL, " +
+                        "`storageLocation` TEXT NOT NULL, " +
+                        "`brewSuggestions` TEXT NOT NULL, " +
+                        "`note` TEXT NOT NULL, " +
+                        "`photoPaths` TEXT NOT NULL, " +
+                        "`archived` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `option_library` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`value` TEXT NOT NULL, " +
+                        "`isPreset` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_option_library_category_value` " +
+                        "ON `option_library` (`category`, `value`)"
+                )
             }
         }
     }

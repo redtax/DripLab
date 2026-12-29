@@ -25,6 +25,8 @@ import com.driplab.app.core.theme.DripLabTheme
 import com.driplab.app.core.theme.ThemeManager
 import com.driplab.app.data.ActiveMethodSession
 import com.driplab.app.domain.model.BrewMethod
+import com.driplab.app.ui.bean.BeanCellarScreen
+import com.driplab.app.ui.bean.BeanEditScreen
 import com.driplab.app.ui.frenchpress.FrenchPressBrewScreen
 import com.driplab.app.ui.frenchpress.FrenchPressNoteEditScreen
 import com.driplab.app.ui.frenchpress.FrenchPressRecipeEditScreen
@@ -34,6 +36,8 @@ import com.driplab.app.ui.mokapot.MokaPotBrewScreen
 import com.driplab.app.ui.mokapot.MokaPotNoteEditScreen
 import com.driplab.app.ui.mokapot.MokaPotRecipeEditScreen
 import com.driplab.app.ui.mokapot.MokaPotRecipeScreen
+import com.driplab.app.ui.navigation.ROUTE_BEAN_CELLAR
+import com.driplab.app.ui.navigation.ROUTE_BEAN_EDIT
 import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_BREW
 import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_NOTE_EDIT
 import com.driplab.app.ui.navigation.ROUTE_FRENCH_PRESS_RECIPES
@@ -141,7 +145,8 @@ fun DripLabApp(
                             currentRoute == ROUTE_MOKA_POT_BREW ||
                             currentRoute == ROUTE_VIETNAM_DRIP_BREW ||
                             currentRoute == ROUTE_PORTABLE_COFFEE_BREW
-                        else -> currentRoute == screen.route
+                        else -> currentRoute == screen.route ||
+                            (screen.route == Screen.Settings.route && (currentRoute == ROUTE_BEAN_CELLAR || currentRoute == ROUTE_BEAN_EDIT))
                     }
                     NavigationBarItem(
                         icon = { Icon(screen.icon, contentDescription = screen.label) },
@@ -414,7 +419,28 @@ fun DripLabApp(
                     }
                 )
             }
-            composable(Screen.Settings.route) { SettingsScreen() }
+            composable(Screen.Settings.route) {
+                SettingsScreen(onOpenBeanCellar = { navController.navigate(ROUTE_BEAN_CELLAR) })
+            }
+            composable(ROUTE_BEAN_CELLAR) {
+                BeanCellarScreen(
+                    onBack = { navController.popBackStack() },
+                    onAddBean = { navController.navigate("bean_edit/0") },
+                    onEditBean = { beanId -> navController.navigate("bean_edit/$beanId") }
+                )
+            }
+            composable(
+                ROUTE_BEAN_EDIT,
+                arguments = listOf(
+                    navArgument("beanId") { type = NavType.LongType; defaultValue = 0L }
+                )
+            ) { backStackEntry ->
+                val beanId = backStackEntry.arguments?.getLong("beanId") ?: 0L
+                BeanEditScreen(
+                    beanId = beanId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
     }
 }

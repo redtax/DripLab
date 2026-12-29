@@ -45,3 +45,6 @@ const val ROUTE_PORTABLE_COFFEE_RECIPE_EDIT = "portable_coffee_recipe_edit/{reci
 const val ROUTE_PORTABLE_COFFEE_NOTE_EDIT = "portable_coffee_note_edit/{noteId}"
 
 const val ROUTE_POUR_OVER_NOTE_EDIT = "pour_over_note_edit/{noteId}"
+
+const val ROUTE_BEAN_CELLAR = "bean_cellar"
+const val ROUTE_BEAN_EDIT = "bean_edit/{beanId}"

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.driplab.app.core.database.DripLabDatabase
 import com.driplab.app.core.database.dao.BrewNoteDao
+import com.driplab.app.core.database.dao.CoffeeBeanDao
+import com.driplab.app.core.database.dao.OptionLibraryDao
 import com.driplab.app.core.database.dao.FrenchPressNoteDao
 import com.driplab.app.core.database.dao.FrenchPressRecipeDao
 import com.driplab.app.core.database.dao.MokaPotNoteDao
@@ -13,6 +15,7 @@ import com.driplab.app.core.database.dao.PortableCoffeeRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
+import com.driplab.app.data.BeanLibraryPresetInitializer
 import com.driplab.app.data.FrenchPressPresetInitializer
 import com.driplab.app.data.MokaPotPresetInitializer
 import com.driplab.app.data.PortableCoffeePresetInitializer
@@ -59,7 +62,8 @@ object AppModule {
         frenchPressPresetInitializer: FrenchPressPresetInitializer,
         vietnameseDripPresetInitializer: VietnameseDripPresetInitializer,
         mokaPotPresetInitializer: MokaPotPresetInitializer,
-        portableCoffeePresetInitializer: PortableCoffeePresetInitializer
+        portableCoffeePresetInitializer: PortableCoffeePresetInitializer,
+        beanLibraryPresetInitializer: BeanLibraryPresetInitializer
     ): DripLabDatabase {
         val db = Room.databaseBuilder(
             context,
@@ -74,13 +78,15 @@ object AppModule {
             DripLabDatabase.MIGRATION_9_10,
             DripLabDatabase.MIGRATION_10_11,
             DripLabDatabase.MIGRATION_11_12,
-            DripLabDatabase.MIGRATION_12_13
+            DripLabDatabase.MIGRATION_12_13,
+            DripLabDatabase.MIGRATION_13_14
         ).build()
         presetInitializer.initialize(db)
         frenchPressPresetInitializer.initialize(db)
         vietnameseDripPresetInitializer.initialize(db)
         mokaPotPresetInitializer.initialize(db)
         portableCoffeePresetInitializer.initialize(db)
+        beanLibraryPresetInitializer.initialize(db)
         return db
     }
 
@@ -132,6 +138,16 @@ object AppModule {
     @Provides
     fun providePortableCoffeeNoteDao(database: DripLabDatabase): PortableCoffeeNoteDao {
         return database.portableCoffeeNoteDao()
+    }
+
+    @Provides
+    fun provideCoffeeBeanDao(database: DripLabDatabase): CoffeeBeanDao {
+        return database.coffeeBeanDao()
+    }
+
+    @Provides
+    fun provideOptionLibraryDao(database: DripLabDatabase): OptionLibraryDao {
+        return database.optionLibraryDao()
     }
 
     @Provides
