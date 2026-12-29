@@ -1,6 +1,7 @@
 package com.driplab.app.ui.components
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,8 +67,9 @@ fun NotePhotoThumbnailStrip(
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val itemWidth = if (existing.size == 1) maxWidth else maxWidth * 0.85f
         LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().height(height),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            userScrollEnabled = true
         ) {
             itemsIndexed(existing) { index, path ->
                 val bitmap = remember(path) { BitmapFactory.decodeFile(path) }
@@ -100,6 +102,7 @@ fun NotePhotoThumbnailStrip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NotePhotoViewerDialog(
     photoPaths: List<String>,
