@@ -44,6 +44,15 @@ sealed interface TimelineRow {
         val indent: Boolean
     ) : TimelineRow
 
+    data class TenDayHeader(
+        val year: Int,
+        val month: Int,
+        val period: Int,
+        val count: Int,
+        val expanded: Boolean,
+        val indent: Boolean
+    ) : TimelineRow
+
     data class NoteRow(val entry: TimelineEntry, val highlighted: Boolean) : TimelineRow
 }
 
@@ -51,12 +60,29 @@ fun monthKey(year: Int, month: Int): String = "M:%04d-%02d".format(year, month)
 
 fun yearKey(year: Int): String = "Y:$year"
 
+fun tenDayKey(year: Int, month: Int, period: Int): String = "T:%04d-%02d-%d".format(year, month, period)
+
+fun tenDayLabel(period: Int): String = when (period) {
+    1 -> "上旬"
+    2 -> "中旬"
+    else -> "下旬"
+}
+
 private fun calendarOf(timeMillis: Long): Calendar =
     Calendar.getInstance().apply { timeInMillis = timeMillis }
 
-fun defaultExpandedKeys(now: Long): Set<String> {
-    val cal = calendarOf(now)
-    return setOf(monthKey(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1))
+private fun tenDayOf(timeMillis: Long): Int =
+    ((calendarOf(timeMillis).get(Calendar.DAY_OF_MONTH) - 1) / 10) + 1
+
+fun defaultExpandedKeys(now: Long, entries: List<TimelineEntry> = emptyList()): Set<String> {
+    val anchor = entries.maxByOrNull { it.brewDate }?.brewDate ?: now
+    val cal = calendarOf(anchor)
+    val year = cal.get(Calendar.YEAR)
+    val month = cal.get(Calendar.MONTH) + 1
+    val period = tenDayOf(anchor)
+    val keys = mutableSetOf(monthKey(year, month), tenDayKey(year, month, period))
+    if (year < calendarOf(now).get(Calendar.YEAR)) keys.add(yearKey(year))
+    return keys
 }
 
 fun allKeysForEntries(entries: List<TimelineEntry>, now: Long): Set<String> {
@@ -67,6 +93,7 @@ fun allKeysForEntries(entries: List<TimelineEntry>, now: Long): Set<String> {
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         keys.add(monthKey(year, month))
+        keys.add(tenDayKey(year, month, tenDayOf(entry.brewDate)))
         if (year < currentYear) keys.add(yearKey(year))
     }
     return keys
@@ -106,8 +133,26 @@ fun buildTimelineRows(
                 )
             )
             if (mExpanded) {
-                monthEntries.forEach { entry ->
-                    rows.add(TimelineRow.NoteRow(entry, entry.key == highlightKey))
+                val byTenDay = monthEntries.groupBy { tenDayOf(it.brewDate) }
+                byTenDay.keys.sortedDescending().forEach { period ->
+                    val tenDayEntries = byTenDay[period].orEmpty()
+                    val tKey = tenDayKey(year, month, period)
+                    val tExpanded = tKey in expandedKeys
+                    rows.add(
+                        TimelineRow.TenDayHeader(
+                            year = year,
+                            month = month,
+                            period = period,
+                            count = tenDayEntries.size,
+                            expanded = tExpanded,
+                            indent = pastYear
+                        )
+                    )
+                    if (tExpanded) {
+                        tenDayEntries.forEach { entry ->
+                            rows.add(TimelineRow.NoteRow(entry, entry.key == highlightKey))
+                        }
+                    }
                 }
             }
         }
@@ -144,3 +189,9 @@ fun formatRelativeTime(brewDate: Long, now: Long): String {
 
 fun formatAbsoluteTime(brewDate: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(brewDate))
+
+fun formatAbsoluteDate(brewDate: Long): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(brewDate))
+
+fun formatClockTime(brewDate: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(brewDate))

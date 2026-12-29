@@ -33,7 +33,7 @@ class PortableCoffeeTimelineTest {
         val rows = buildTimelineRows(
             entries = listOf(older, newer),
             now = now,
-            expandedKeys = defaultExpandedKeys(now)
+            expandedKeys = allKeysForEntries(listOf(older, newer), now)
         )
         val noteRows = rows.filterIsInstance<TimelineRow.NoteRow>()
         assertEquals(2, noteRows.size)

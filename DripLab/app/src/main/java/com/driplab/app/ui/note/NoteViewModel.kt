@@ -48,6 +48,7 @@ class NoteViewModel @Inject constructor(
     val uiState: StateFlow<NoteUiState> = _uiState.asStateFlow()
 
     private var preSearchExpanded: Set<String>? = null
+    private var expansionInitialized: Boolean = false
 
     private data class NoteBundle(
         val pourOver: List<BrewNote>,
@@ -76,10 +77,17 @@ class NoteViewModel @Inject constructor(
                 } else {
                     entries.filter { matchesQuery(it, query) }
                 }
-                val expanded = if (query.isNotBlank()) {
-                    allKeysForEntries(matches, System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                val defaultKeys = if (!expansionInitialized && entries.isNotEmpty()) {
+                    expansionInitialized = true
+                    defaultExpandedKeys(now, entries)
                 } else {
-                    state.expandedKeys
+                    null
+                }
+                val expanded = when {
+                    query.isNotBlank() -> allKeysForEntries(matches, now)
+                    defaultKeys != null -> defaultKeys
+                    else -> state.expandedKeys
                 }
                 val newIndex = if (matches.isEmpty()) 0 else state.currentMatchIndex.coerceIn(0, matches.size - 1)
                 val highlight = state.highlightKey?.takeIf { key -> entries.any { it.key == key } }
@@ -218,7 +226,7 @@ class NoteViewModel @Inject constructor(
             preSearchExpanded = state.expandedKeys
         }
         if (query.isBlank()) {
-            val restored = preSearchExpanded ?: defaultExpandedKeys(System.currentTimeMillis())
+            val restored = preSearchExpanded ?: defaultExpandedKeys(System.currentTimeMillis(), state.entries)
             preSearchExpanded = null
             _uiState.value = state.copy(
                 searchQuery = "",
@@ -260,12 +268,14 @@ class NoteViewModel @Inject constructor(
     }
 
     fun toggleGroup(key: String) {
+        expansionInitialized = true
         val expanded = _uiState.value.expandedKeys.toMutableSet()
         if (!expanded.add(key)) expanded.remove(key)
         _uiState.value = _uiState.value.copy(expandedKeys = expanded)
     }
 
     fun expandAll() {
+        expansionInitialized = true
         val state = _uiState.value
         val entries = if (state.searchQuery.isBlank()) {
             state.entries
@@ -276,6 +286,7 @@ class NoteViewModel @Inject constructor(
     }
 
     fun collapseAll() {
+        expansionInitialized = true
         _uiState.value = _uiState.value.copy(expandedKeys = emptySet())
     }
 

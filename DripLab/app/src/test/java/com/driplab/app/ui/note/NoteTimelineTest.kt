@@ -30,30 +30,46 @@ class NoteTimelineTest {
         )
 
     @Test
-    fun defaultExpandedOnlyCurrentMonth() {
+    fun defaultExpandedOnlyLatestTenDay() {
         val now = timestamp(2026, 12, 26)
         val keys = defaultExpandedKeys(now)
-        assertEquals(setOf(monthKey(2026, 12)), keys)
+        assertEquals(setOf(monthKey(2026, 12), tenDayKey(2026, 12, 3)), keys)
     }
 
     @Test
     fun currentMonthExpandedPastMonthsCollapsedPastYearsTree() {
         val now = timestamp(2026, 12, 26)
         val entries = listOf(
-            entry("dec", timestamp(2026, 12, 20)),
+            entry("decLate", timestamp(2026, 12, 26)),
+            entry("decEarly", timestamp(2026, 12, 5)),
             entry("nov", timestamp(2026, 11, 15)),
             entry("old", timestamp(2025, 11, 25))
         )
-        val rows = buildTimelineRows(entries, now, defaultExpandedKeys(now))
-        // 2026 年 12 月默认展开：应有本月标题 + 笔记
+        val rows = buildTimelineRows(entries, now, defaultExpandedKeys(now, entries))
+        // 2026 年 12 月默认展开，仅下旬展开：下旬笔记可见，上旬折叠
         assertTrue(rows.any { it is TimelineRow.MonthHeader && it.year == 2026 && it.month == 12 && it.expanded })
-        assertTrue(rows.any { it is TimelineRow.NoteRow && it.entry.key == "dec" })
+        assertTrue(rows.any { it is TimelineRow.TenDayHeader && it.year == 2026 && it.month == 12 && it.period == 3 && it.expanded })
+        assertTrue(rows.any { it is TimelineRow.TenDayHeader && it.year == 2026 && it.month == 12 && it.period == 1 && !it.expanded })
+        assertTrue(rows.any { it is TimelineRow.NoteRow && it.entry.key == "decLate" })
+        assertTrue(rows.none { it is TimelineRow.NoteRow && it.entry.key == "decEarly" })
         // 2026 年 11 月折叠
         assertTrue(rows.any { it is TimelineRow.MonthHeader && it.year == 2026 && it.month == 11 && !it.expanded })
         assertTrue(rows.none { it is TimelineRow.NoteRow && it.entry.key == "nov" })
         // 2025 年按年折叠，且不展示月份
         assertTrue(rows.any { it is TimelineRow.YearHeader && it.year == 2025 && !it.expanded })
         assertTrue(rows.none { it is TimelineRow.MonthHeader && it.year == 2025 })
+    }
+
+    @Test
+    fun defaultExpandsLatestEntryTenDayEvenInPastYear() {
+        val now = timestamp(2026, 12, 26)
+        val entries = listOf(entry("old", timestamp(2025, 11, 25)))
+        val keys = defaultExpandedKeys(now, entries)
+        assertTrue(yearKey(2025) in keys)
+        assertTrue(monthKey(2025, 11) in keys)
+        assertTrue(tenDayKey(2025, 11, 3) in keys)
+        val rows = buildTimelineRows(entries, now, keys)
+        assertTrue(rows.any { it is TimelineRow.NoteRow && it.entry.key == "old" })
     }
 
     @Test
@@ -68,8 +84,15 @@ class NoteTimelineTest {
         assertTrue(rowsYearExpanded.none { it is TimelineRow.NoteRow })
 
         val rowsMonthExpanded = buildTimelineRows(entries, now, setOf(yearKey(2025), monthKey(2025, 11)))
-        assertTrue(rowsMonthExpanded.any { it is TimelineRow.NoteRow && it.entry.key == "old" })
-        assertTrue(rowsMonthExpanded.none { it is TimelineRow.NoteRow && it.entry.key == "older" })
+        assertTrue(rowsMonthExpanded.any { it is TimelineRow.TenDayHeader && it.year == 2025 && it.month == 11 && it.period == 3 && !it.expanded })
+        assertTrue(rowsMonthExpanded.none { it is TimelineRow.NoteRow })
+
+        val rowsTenDayExpanded = buildTimelineRows(
+            entries, now,
+            setOf(yearKey(2025), monthKey(2025, 11), tenDayKey(2025, 11, 3))
+        )
+        assertTrue(rowsTenDayExpanded.any { it is TimelineRow.NoteRow && it.entry.key == "old" })
+        assertTrue(rowsTenDayExpanded.none { it is TimelineRow.NoteRow && it.entry.key == "older" })
     }
 
     @Test

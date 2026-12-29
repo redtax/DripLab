@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -216,6 +218,10 @@ fun NoteScreen(
                                     row = row,
                                     onClick = { viewModel.toggleGroup(monthKey(row.year, row.month)) }
                                 )
+                                is TimelineRow.TenDayHeader -> TenDayHeaderRow(
+                                    row = row,
+                                    onClick = { viewModel.toggleGroup(tenDayKey(row.year, row.month, row.period)) }
+                                )
                                 is TimelineRow.NoteRow -> TimelineNoteCard(
                                     entry = row.entry,
                                     highlighted = row.highlighted,
@@ -283,6 +289,7 @@ fun NoteScreen(
 private fun rowKey(row: TimelineRow): String = when (row) {
     is TimelineRow.YearHeader -> "year_${row.year}"
     is TimelineRow.MonthHeader -> "month_${row.year}_${row.month}"
+    is TimelineRow.TenDayHeader -> "ten_${row.year}_${row.month}_${row.period}"
     is TimelineRow.NoteRow -> "note_${row.entry.key}"
 }
 
@@ -335,6 +342,30 @@ private fun MonthHeaderRow(row: TimelineRow.MonthHeader, onClick: () -> Unit) {
 }
 
 @Composable
+private fun TenDayHeaderRow(row: TimelineRow.TenDayHeader, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = if (row.indent) 36.dp else 16.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            if (row.expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Text(
+            "${tenDayLabel(row.period)} · ${row.count} 条",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun TimelineNoteCard(
     entry: TimelineEntry,
     highlighted: Boolean,
@@ -378,19 +409,48 @@ private fun TimelineNoteCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(modifier = Modifier.padding(12.dp)) {
-            // 卡片左侧方式标签
-            Box(
-                modifier = Modifier
-                    .width(52.dp)
-                    .background(badgeColor.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
+            // 卡片左侧方式标签与日期时间
+            Column(
+                modifier = Modifier.width(64.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(badgeColor.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badgeText,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = badgeText,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = badgeColor
+                    text = formatRelativeTime(entry.brewDate, System.currentTimeMillis()),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = formatAbsoluteDate(entry.brewDate),
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+                Text(
+                    text = formatClockTime(entry.brewDate),
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
@@ -398,7 +458,7 @@ private fun TimelineNoteCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = entry.recipeName,
@@ -408,18 +468,47 @@ private fun TimelineNoteCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = formatRelativeTime(entry.brewDate, System.currentTimeMillis()),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = formatAbsoluteTime(entry.brewDate),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = onEdit,
+                            modifier = Modifier.height(30.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = 4.dp,
+                                pressedElevation = 1.dp,
+                                focusedElevation = 4.dp,
+                                hoveredElevation = 4.dp
+                            )
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("编辑", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = onDelete,
+                            modifier = Modifier.height(30.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = 4.dp,
+                                pressedElevation = 1.dp,
+                                focusedElevation = 4.dp,
+                                hoveredElevation = 4.dp
+                            )
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("删除", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
 
@@ -553,21 +642,6 @@ private fun TimelineNoteCard(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "编辑",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "删除",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.error)
-                    }
-                }
             }
         }
     }
