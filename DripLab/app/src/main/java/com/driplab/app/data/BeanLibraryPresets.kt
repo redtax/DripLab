@@ -11,8 +11,14 @@ object BeanLibraryCategory {
     const val PROCESS = "process"
     const val FLAVOR = "flavor"
     const val ROASTER = "roaster"
+    const val LICENSE = "license"
+    const val PRODUCER = "producer"
+    const val PROCESSING_STATION = "processing_station"
 
-    val all = listOf(BRAND, VARIETY, SPECIES, ROAST, PROCESS, FLAVOR, ROASTER)
+    val all = listOf(
+        BRAND, VARIETY, SPECIES, ROAST, PROCESS, FLAVOR,
+        ROASTER, LICENSE, PRODUCER, PROCESSING_STATION
+    )
 
     fun label(category: String): String = when (category) {
         BRAND -> "品牌"
@@ -22,6 +28,9 @@ object BeanLibraryCategory {
         PROCESS -> "处理法"
         FLAVOR -> "风味描述"
         ROASTER -> "烘焙商"
+        LICENSE -> "生产许可证编号"
+        PRODUCER -> "生产商（庄园）"
+        PROCESSING_STATION -> "处理站"
         else -> category
     }
 }

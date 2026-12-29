@@ -389,6 +389,9 @@ class BeanEditViewModel @Inject constructor(
         add(BeanLibraryCategory.ROAST, state.roastLevel)
         add(BeanLibraryCategory.PROCESS, state.processMethod)
         add(BeanLibraryCategory.ROASTER, state.roaster)
+        add(BeanLibraryCategory.LICENSE, state.licenseNumber)
+        add(BeanLibraryCategory.PRODUCER, state.producer)
+        add(BeanLibraryCategory.PROCESSING_STATION, state.processingStation)
         state.flavors.forEach { add(BeanLibraryCategory.FLAVOR, it) }
         pairs.forEach { (category, value) ->
             optionLibraryDao.insertIgnore(

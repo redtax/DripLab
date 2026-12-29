@@ -359,26 +359,23 @@ fun BeanEditScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
-                OutlinedTextField(
+                SelfLearningField(
+                    label = "生产许可证编号",
                     value = state.licenseNumber,
-                    onValueChange = { viewModel.setLicenseNumber(it) },
-                    label = { Text("生产许可证编号") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    onChange = { viewModel.setLicenseNumber(it) },
+                    options = state.library[BeanLibraryCategory.LICENSE].orEmpty()
                 )
-                OutlinedTextField(
+                SelfLearningField(
+                    label = "生产商（咖啡豆庄园）",
                     value = state.producer,
-                    onValueChange = { viewModel.setProducer(it) },
-                    label = { Text("生产商（咖啡豆庄园）") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    onChange = { viewModel.setProducer(it) },
+                    options = state.library[BeanLibraryCategory.PRODUCER].orEmpty()
                 )
-                OutlinedTextField(
+                SelfLearningField(
+                    label = "处理站",
                     value = state.processingStation,
-                    onValueChange = { viewModel.setProcessingStation(it) },
-                    label = { Text("处理站") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    onChange = { viewModel.setProcessingStation(it) },
+                    options = state.library[BeanLibraryCategory.PROCESSING_STATION].orEmpty()
                 )
                 SelfLearningField(
                     label = "烘焙商",
@@ -507,24 +504,45 @@ private fun SelfLearningField(
     options: List<OptionLibraryEntity>
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val query = value.trim()
+    val matched = remember(options, query) {
+        val list = if (query.isEmpty()) {
+            options
+        } else {
+            options.filter {
+                it.value.contains(query, ignoreCase = true) &&
+                    !it.value.equals(query, ignoreCase = true)
+            }.sortedBy {
+                if (it.value.startsWith(query, ignoreCase = true)) 0 else 1
+            }
+        }
+        list
+    }
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = value,
-            onValueChange = onChange,
+            onValueChange = { newValue ->
+                onChange(newValue)
+                val q = newValue.trim()
+                expanded = q.isNotEmpty() && options.any {
+                    it.value.contains(q, ignoreCase = true) &&
+                        !it.value.equals(q, ignoreCase = true)
+                }
+            },
             label = { Text(label) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             trailingIcon = {
-                IconButton(onClick = { expanded = true }) {
+                IconButton(onClick = { expanded = !expanded }) {
                     Icon(Icons.Default.ArrowDropDown, contentDescription = "选择词库")
                 }
             }
         )
         DropdownMenu(
-            expanded = expanded,
+            expanded = expanded && matched.isNotEmpty(),
             onDismissRequest = { expanded = false }
         ) {
-            options.forEach { option ->
+            matched.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option.value) },
                     onClick = {
@@ -547,6 +565,22 @@ private fun FlavorInputRow(
     onAdd: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val query = value.trim()
+    val available = remember(options, selected) {
+        options.filter { !selected.contains(it.value) }
+    }
+    val matched = remember(available, query) {
+        if (query.isEmpty()) {
+            available
+        } else {
+            available.filter {
+                it.value.contains(query, ignoreCase = true) &&
+                    !it.value.equals(query, ignoreCase = true)
+            }.sortedBy {
+                if (it.value.startsWith(query, ignoreCase = true)) 0 else 1
+            }
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -554,21 +588,28 @@ private fun FlavorInputRow(
         Box(modifier = Modifier.weight(1f)) {
             OutlinedTextField(
                 value = value,
-                onValueChange = onChange,
+                onValueChange = { newValue ->
+                    onChange(newValue)
+                    val q = newValue.trim()
+                    expanded = q.isNotEmpty() && available.any {
+                        it.value.contains(q, ignoreCase = true) &&
+                            !it.value.equals(q, ignoreCase = true)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("输入风味或从词库选择", fontSize = 12.sp) },
                 singleLine = true,
                 trailingIcon = {
-                    IconButton(onClick = { expanded = true }) {
+                    IconButton(onClick = { expanded = !expanded }) {
                         Icon(Icons.Default.ArrowDropDown, contentDescription = "选择风味词库")
                     }
                 }
             )
             DropdownMenu(
-                expanded = expanded,
+                expanded = expanded && matched.isNotEmpty(),
                 onDismissRequest = { expanded = false }
             ) {
-                options.filter { !selected.contains(it.value) }.forEach { option ->
+                matched.forEach { option ->
                     DropdownMenuItem(
                         text = { Text(option.value) },
                         onClick = {
