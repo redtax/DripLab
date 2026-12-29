@@ -13,6 +13,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,11 +24,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.min
 
 @Composable
 fun NotePhotoThumbnailStrip(
@@ -64,36 +71,70 @@ fun NotePhotoThumbnailStrip(
 ) {
     val existing = photoPaths.filter { it.isNotBlank() && File(it).exists() }
     if (existing.isEmpty()) return
+    val listState = rememberLazyListState()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val itemWidth = if (existing.size == 1) maxWidth else maxWidth * 0.85f
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().height(height),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            userScrollEnabled = true
-        ) {
-            itemsIndexed(existing) { index, path ->
-                val bitmap = remember(path) { BitmapFactory.decodeFile(path) }
-                Box(
-                    modifier = Modifier
-                        .width(itemWidth)
-                        .height(height)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { onClick(index) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "照片 ${index + 1}",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
+        val maxItemWidth = if (existing.size == 1) maxWidth else maxWidth * 0.9f
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LazyRow(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().height(height),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                userScrollEnabled = true
+            ) {
+                itemsIndexed(existing) { index, path ->
+                    val bitmap = remember(path) { BitmapFactory.decodeFile(path) }
+                    val naturalWidth = if (bitmap != null && bitmap.height > 0) {
+                        height * (bitmap.width.toFloat() / bitmap.height.toFloat())
                     } else {
-                        Text(
-                            "图片无法加载",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        height
+                    }
+                    val itemWidth = min(naturalWidth.value, maxItemWidth.value).dp
+                    Box(
+                        modifier = Modifier
+                            .width(itemWidth)
+                            .height(height)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onClick(index) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "照片 ${index + 1}",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else {
+                            Text(
+                                "图片无法加载",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            if (listState.canScrollBackward || listState.canScrollForward) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (listState.canScrollBackward) {
+                        Icon(
+                            Icons.Default.KeyboardArrowLeft,
+                            contentDescription = "向左还有照片",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (listState.canScrollForward) {
+                        Icon(
+                            Icons.Default.KeyboardArrowRight,
+                            contentDescription = "向右还有照片",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -127,25 +168,51 @@ fun NotePhotoViewerDialog(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize()
             ) { page ->
-                ZoomablePhoto(path = existing[page])
+                ZoomablePhoto(path = existing[page], onTap = onDismiss)
             }
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                Text(
-                    text = "${pagerState.currentPage + 1} / ${existing.size}",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.CenterEnd)
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color.White)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${existing.size}",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color.White)
+                    }
+                }
+                if (pagerState.currentPage > 0 || pagerState.currentPage < existing.lastIndex) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (pagerState.currentPage > 0) {
+                            Icon(
+                                Icons.Default.KeyboardArrowLeft,
+                                contentDescription = "左侧还有照片",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (pagerState.currentPage < existing.lastIndex) {
+                            Icon(
+                                Icons.Default.KeyboardArrowRight,
+                                contentDescription = "右侧还有照片",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -153,7 +220,7 @@ fun NotePhotoViewerDialog(
 }
 
 @Composable
-private fun ZoomablePhoto(path: String) {
+private fun ZoomablePhoto(path: String, onTap: () -> Unit) {
     val bitmap = remember(path) {
         File(path).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(path) }
     }
@@ -183,6 +250,7 @@ private fun ZoomablePhoto(path: String) {
                     }
                     .pointerInput(path) {
                         detectTapGestures(
+                            onTap = { onTap() },
                             onDoubleTap = {
                                 if (scale > 1f) {
                                     scale = 1f
