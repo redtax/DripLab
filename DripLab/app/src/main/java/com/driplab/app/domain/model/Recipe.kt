@@ -7,6 +7,12 @@ data class Recipe(
     val coffeeWeight: Float,
     val waterRatio: String,
     val temperature: Int,
+    val preparation: String = "",
+    val equipment: String = "",
+    val grindSize: String = "",
+    val beanSuggestion: String = "",
+    val roastLevel: String = "",
+    val flavorTags: String = "",
     val isDefault: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val steps: List<RecipeStep> = emptyList()

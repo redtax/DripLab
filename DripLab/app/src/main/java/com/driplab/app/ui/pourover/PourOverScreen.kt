@@ -1,6 +1,12 @@
 package com.driplab.app.ui.pourover
 
+import android.graphics.BitmapFactory
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,23 +64,60 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.driplab.app.core.timer.BrewState
+import com.driplab.app.domain.model.AlertMode
 import com.driplab.app.domain.model.BrewMethod
 import com.driplab.app.domain.model.BrewPhase
 import com.driplab.app.domain.model.Recipe
 import kotlinx.coroutines.delay
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsState()
     val methodName = methodDisplayName(state.currentMethod)
+    val context = LocalContext.current
+    var cameraPath by remember { mutableStateOf<String?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val path = cameraPath
+        if (success && path != null) {
+            viewModel.onPhotoCaptured(path)
+        } else {
+            viewModel.onCameraCancelled()
+        }
+    }
+
+    val launchCamera: () -> Unit = {
+        try {
+            val dir = File(context.filesDir, "brew_photos").apply { mkdirs() }
+            val file = File(dir, "po_${System.currentTimeMillis()}.jpg")
+            cameraPath = file.absolutePath
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(context, "无法打开相机", Toast.LENGTH_SHORT).show()
+            viewModel.onCameraCancelled()
+        }
+    }
+
+    LaunchedEffect(state.prepToastMessage) {
+        state.prepToastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearPrepToastMessage()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -102,7 +146,17 @@ fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (state.alertMode != AlertMode.STANDARD) {
+                AlertModeBanner(state.alertMode)
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             BrewControlSection(state, viewModel)
+
+            if (state.prepPrompt.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                VoicePromptBanner(state.prepPrompt)
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -140,6 +194,68 @@ fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
             onDismiss = { viewModel.dismissRecipeConfirmDialog() }
         )
     }
+
+    if (state.showBeanPicker) {
+        com.driplab.app.ui.components.BeanSelectionDialog(
+            beans = state.beans,
+            selectedBeanId = state.selectedBean?.id,
+            requiredGrams = state.coffeeWeight,
+            onConfirm = { bean -> viewModel.confirmBeanSelection(bean) },
+            onDismiss = { viewModel.dismissBeanPicker() }
+        )
+    }
+
+    if (state.showPhotoPrompt) {
+        AlertDialog(
+            onDismissRequest = { viewModel.skipPhoto() },
+            title = { Text("拍照记录") },
+            text = { Text("是否拍照记录本次冲煮？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.dismissPhotoPromptForCamera()
+                    launchCamera()
+                }) { Text("拍照记录") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.skipPhoto() }) { Text("跳过") }
+            }
+        )
+    }
+
+    if (state.showPhotoConfirm) {
+        val pendingPath = state.pendingPhotoPath
+        val bitmap = remember(pendingPath) {
+            pendingPath?.takeIf { it.isNotBlank() }?.let { BitmapFactory.decodeFile(it) }
+        }
+        AlertDialog(
+            onDismissRequest = { viewModel.skipPhoto() },
+            title = { Text("照片已拍摄") },
+            text = {
+                Column {
+                    Text("是否将照片加入本次笔记？")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "冲煮照片预览",
+                            modifier = Modifier.fillMaxWidth().height(160.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        viewModel.discardPendingPhoto()
+                        launchCamera()
+                    }) { Text("重拍") }
+                    TextButton(onClick = { viewModel.skipPhoto() }) { Text("跳过") }
+                    TextButton(onClick = { viewModel.confirmPhotoIncluded() }) { Text("加入笔记") }
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -152,15 +268,30 @@ private fun BrewControlSection(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (state.brewState.currentPhase == BrewPhase.IDLE && !state.brewState.isComplete) {
-            Button(
-                onClick = { viewModel.startBrewing() },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("开始冲煮", style = MaterialTheme.typography.titleMedium)
+                Button(
+                    onClick = { viewModel.onPrepareClick() },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                    contentPadding = PaddingValues(horizontal = 4.dp)
+                ) {
+                    Text("准备", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                }
+                Button(
+                    onClick = { viewModel.startBrewing() },
+                    enabled = state.prepDone,
+                    modifier = Modifier.weight(3f).height(56.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("开始冲煮", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                }
             }
         }
 
@@ -243,13 +374,13 @@ private fun BrewingTimerSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CircularClock(
-                    value = formatElapsedTime(bs.elapsedSeconds),
+                    value = if (bs.elapsedSeconds > 0) formatFriendlyTime(bs.elapsedSeconds) else "0秒",
                     label = "总用时",
                     isActive = isActive,
                     accentColor = MaterialTheme.colorScheme.onSurface
                 )
                 CircularClock(
-                    value = if (isActive) formatElapsedTime(bs.stepRemainingSeconds) else "--:--",
+                    value = if (isActive) formatFriendlyTime(bs.stepRemainingSeconds) else "--",
                     label = "本段倒计时",
                     isActive = isActive,
                     accentColor = MaterialTheme.colorScheme.primary
@@ -320,13 +451,13 @@ private fun BrewingTimerSection(
             if (bs.currentPhase == BrewPhase.COMPLETE) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "冲煮完成！总用时: ${formatElapsedTime(bs.elapsedSeconds)}",
+                    text = "冲煮完成！总用时: ${formatFriendlyTime(bs.elapsedSeconds)}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "笔记已自动保存",
+                    text = if (state.noteAutoSaved) "笔记已自动保存" else "请选择是否拍照记录本次冲煮",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -363,7 +494,7 @@ private fun CircularClock(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = value,
-                fontSize = 28.sp,
+                fontSize = if (value.length >= 6) 18.sp else 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isActive) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -778,8 +909,9 @@ private fun RecipeSelectorSection(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 recipe.steps.forEach { step ->
+                    val tempSuffix = if (step.temperature > 0) ", ${step.temperature}°C" else ""
                     Text(
-                        text = "${step.sequence}. ${step.instruction} (${step.duration}s, ${step.targetWater}ml)",
+                        text = "${step.sequence}. ${step.instruction} (${formatFriendlyTime(step.duration)}, ${step.targetWater}ml$tempSuffix)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -833,9 +965,13 @@ private fun methodDisplayName(method: BrewMethod): String = when (method) {
     BrewMethod.POUR_OVER -> "手冲咖啡"
     BrewMethod.FRENCH_PRESS -> "法压壶"
     BrewMethod.AERO_PRESS -> "爱乐压"
+    BrewMethod.IMMERSION -> "浸泡"
+    BrewMethod.ESPRESSO -> "意式浓缩"
     BrewMethod.MOKA_POT -> "摩卡壶"
     BrewMethod.COLD_BREW -> "冷萃"
     BrewMethod.SIPHON -> "虹吸壶"
+    BrewMethod.VIETNAM_DRIP -> "越南滴滤"
+    BrewMethod.PORTABLE_COFFEE -> "便携咖啡机"
 }
 
 private fun stepDisplayName(bs: BrewState): String {
@@ -853,8 +989,36 @@ private fun stepDisplayName(bs: BrewState): String {
     }
 }
 
-private fun formatElapsedTime(totalSeconds: Int): String {
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%02d:%02d".format(minutes, seconds)
+private fun formatFriendlyTime(totalSeconds: Int): String =
+    com.driplab.app.core.recipe.RecipeFormatManager.formatFriendlyDuration(totalSeconds)
+
+@Composable
+private fun AlertModeBanner(alertMode: AlertMode) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Notifications,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.tertiary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "当前提示模式: ${alertMode.displayName}（${if (alertMode.hasSound) "有" else "无"}声音）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+        }
+    }
 }

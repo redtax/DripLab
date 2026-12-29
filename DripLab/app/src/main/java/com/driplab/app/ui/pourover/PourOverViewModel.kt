@@ -10,6 +10,10 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.driplab.app.core.bean.BrewBeanPrep
+import com.driplab.app.core.bean.CoffeeBeanUtils
+import com.driplab.app.core.database.dao.CoffeeBeanDao
+import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.driplab.app.core.calculator.BrewCalculator
@@ -17,10 +21,11 @@ import com.driplab.app.core.calculator.BrewCalculator.RatioPreset
 import com.driplab.app.core.theme.ThemeManager
 import com.driplab.app.core.timer.BrewState
 import com.driplab.app.core.timer.BrewTimer
-import com.driplab.app.core.tts.TtsEngineManager
+import com.driplab.app.data.ActiveMethodSession
 import com.driplab.app.data.BrewSessionManager
 import com.driplab.app.data.repository.BrewNoteRepositoryImpl
 import com.driplab.app.data.repository.RecipeRepositoryImpl
+import com.driplab.app.domain.model.AlertMode
 import com.driplab.app.domain.model.BrewMethod
 import com.driplab.app.domain.model.BrewNote
 import com.driplab.app.domain.model.BrewPhase
@@ -28,11 +33,13 @@ import com.driplab.app.domain.model.Recipe
 import com.driplab.app.domain.model.RecipeStep
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import java.io.File
 import java.util.Locale
 import javax.inject.Inject
 
@@ -58,7 +65,18 @@ data class PourOverUiState(
     val currentMethod: BrewMethod = BrewMethod.POUR_OVER,
     val brewStartTime: Long = 0,
     val brewEndTime: Long = 0,
-    val noteAutoSaved: Boolean = false
+    val noteAutoSaved: Boolean = false,
+    val alertMode: AlertMode = AlertMode.STANDARD,
+    val prepPrompt: String = "",
+    val prepToastMessage: String? = null,
+    val beans: List<CoffeeBeanEntity> = emptyList(),
+    val showBeanPicker: Boolean = false,
+    val selectedBean: CoffeeBeanEntity? = null,
+    val prepDone: Boolean = false,
+    val completionHandled: Boolean = false,
+    val showPhotoPrompt: Boolean = false,
+    val showPhotoConfirm: Boolean = false,
+    val pendingPhotoPath: String? = null
 )
 
 @HiltViewModel
@@ -67,8 +85,9 @@ class PourOverViewModel @Inject constructor(
     private val brewNoteRepository: BrewNoteRepositoryImpl,
     private val themeManager: ThemeManager,
     private val brewSessionManager: BrewSessionManager,
-    private val ttsEngineManager: TtsEngineManager,
-    @ApplicationContext private val appContext: Context
+    private val activeMethodSession: ActiveMethodSession,
+    @ApplicationContext private val appContext: Context,
+    private val coffeeBeanDao: CoffeeBeanDao
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PourOverUiState())
@@ -89,6 +108,29 @@ class PourOverViewModel @Inject constructor(
         setupBrewTimerCallbacks()
         initTts()
         initSoundPool()
+        observeAlertMode()
+        observeActiveMethodSession()
+        observeBeans()
+    }
+
+    private fun observeActiveMethodSession() {
+        viewModelScope.launch {
+            activeMethodSession.resetSignal.collect { signal ->
+                if (signal > 0) {
+                    stopBrewing()
+                }
+            }
+        }
+    }
+
+    private fun observeAlertMode() {
+        viewModelScope.launch {
+            themeManager.state.collect { theme ->
+                if (_uiState.value.alertMode != theme.alertMode) {
+                    _uiState.value = _uiState.value.copy(alertMode = theme.alertMode)
+                }
+            }
+        }
     }
 
     private fun observeSessionRecipes() {
@@ -136,49 +178,79 @@ class PourOverViewModel @Inject constructor(
     }
 
     private fun initTts() {
-        val selectedEngine = ttsEngineManager.getSelectedEngine()
-        val autoEngines = resolveEngineList()
-        val engines = if (selectedEngine != null) {
-            Log.i(TAG, "TTS user selected engine: $selectedEngine")
-            listOf(selectedEngine) + autoEngines.filter { it != selectedEngine }
-        } else {
-            autoEngines
-        }
-        Log.i(TAG, "TTS engines to try: $engines")
-        if (engines.isEmpty()) {
-            Log.e(TAG, "TTS: no engines found, using deprecated constructor")
-            @Suppress("DEPRECATION")
-            tts = TextToSpeech(appContext, createOnInitListener(-1))
+        Log.i(TAG, "TTS init: start (API=${android.os.Build.VERSION.SDK_INT}, device=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL})")
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val selectedEngine = prefs.getString(KEY_TTS_ENGINE, null)
+        Log.i(TAG, "TTS init: user-selected engine from prefs=$selectedEngine")
+
+        val discovered = resolveEngineList()
+        Log.i(TAG, "TTS init: discovered engines=$discovered")
+
+        if (!selectedEngine.isNullOrBlank()) {
+            // 构造优先级列表：用户选择 > 系统默认 > 其他发现
+            val priorityList = linkedSetOf<String>()
+            priorityList.add(selectedEngine)
+            // 系统默认引擎优先于其他发现引擎
+            val systemDefault = discovered.firstOrNull { it == selectedEngine }
+                ?: run {
+                    val secureDefault = try { Settings.Secure.getString(appContext.contentResolver, "tts_default_synth") } catch (e: Exception) { null }
+                    if (!secureDefault.isNullOrBlank()) secureDefault else null
+                }
+            if (!systemDefault.isNullOrBlank() && systemDefault != selectedEngine) {
+                priorityList.add(systemDefault)
+            }
+            discovered.forEach { priorityList.add(it) }
+            Log.i(TAG, "TTS init: priority list=$priorityList")
+            tryEngine(priorityList.toList(), 0)
             return
         }
-        tryEngine(engines, 0)
+
+        if (discovered.isEmpty()) {
+            Log.e(TAG, "TTS init: no engines found, using deprecated 2-arg ctor (default engine)")
+            @Suppress("DEPRECATION")
+            tts = TextToSpeech(appContext, createOnInitListener(-1, emptyList()))
+            return
+        }
+        tryEngine(discovered, 0)
     }
 
     private fun tryEngine(engines: List<String>, index: Int) {
         if (index >= engines.size) {
-            Log.w(TAG, "TTS: all ${engines.size} engines failed, trying deprecated constructor")
+            Log.w(TAG, "TTS tryEngine: all ${engines.size} engines failed, falling back to deprecated 2-arg ctor")
             @Suppress("DEPRECATION")
-            tts = TextToSpeech(appContext, createOnInitListener(-1))
+            tts = TextToSpeech(appContext, createOnInitListener(-1, emptyList()))
             return
         }
         val engine = engines[index]
-        Log.i(TAG, "TTS trying engine[$index]: $engine")
+        Log.i(TAG, "TTS tryEngine: index=$index engine=$engine using 3-arg ctor")
         try {
-            tts = TextToSpeech(appContext, createOnInitListener(index), engine)
+            tts = TextToSpeech(appContext, createOnInitListener(index, engines), engine)
         } catch (e: Exception) {
-            Log.e(TAG, "TTS engine[$index] constructor threw: ${e.message}")
+            Log.e(TAG, "TTS tryEngine: index=$index engine=$engine ctor threw: ${e.message}")
             tts = null
             tryEngine(engines, index + 1)
         }
     }
 
-    private fun createOnInitListener(engineIndex: Int): TextToSpeech.OnInitListener {
+    private fun createOnInitListener(engineIndex: Int, engines: List<String>): TextToSpeech.OnInitListener {
         return TextToSpeech.OnInitListener { status ->
-            Log.i(TAG, "TTS engine[$engineIndex] onInit status=$status")
+            Log.i(TAG, "TTS onInit: engineIndex=$engineIndex status=$status (0=SUCCESS, -1=ERROR, -2=STOPPED)")
             if (status != TextToSpeech.SUCCESS) {
-                Log.e(TAG, "TTS engine[$engineIndex] init failed, status=$status")
+                Log.e(TAG, "TTS onInit: FAIL engineIndex=$engineIndex status=$status, shutting down and trying next")
                 tts?.shutdown()
                 tts = null
+                if (engineIndex >= 0 && engineIndex + 1 < engines.size) {
+                    Log.i(TAG, "TTS onInit: retrying next engine ${engines[engineIndex + 1]}")
+                    tryEngine(engines, engineIndex + 1)
+                } else {
+                    Log.e(TAG, "TTS onInit: no more engines to try")
+                }
+                return@OnInitListener
+            }
+            Log.i(TAG, "TTS onInit: SUCCESS, current engine=${tts?.defaultEngine ?: "unknown"}, trying locales...")
+            val activeTts = tts
+            if (activeTts == null) {
+                Log.e(TAG, "TTS onInit: SUCCESS but tts==null, aborting")
                 return@OnInitListener
             }
             var languageSet = false
@@ -186,81 +258,106 @@ class PourOverViewModel @Inject constructor(
                 Locale.forLanguageTag("zh-CN"),
                 Locale.SIMPLIFIED_CHINESE,
                 Locale.CHINESE,
-                Locale.forLanguageTag("zh")
+                Locale.forLanguageTag("zh"),
+                Locale.US
             )
             for (locale in candidates) {
-                val result = tts?.setLanguage(locale) ?: continue
-                Log.d(TAG, "TTS setLanguage($locale) result=$result")
+                val result = activeTts.setLanguage(locale)
+                val resultName = when (result) {
+                    TextToSpeech.LANG_AVAILABLE -> "LANG_AVAILABLE"
+                    TextToSpeech.LANG_COUNTRY_AVAILABLE -> "LANG_COUNTRY_AVAILABLE"
+                    TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE -> "LANG_COUNTRY_VAR_AVAILABLE"
+                    TextToSpeech.LANG_MISSING_DATA -> "LANG_MISSING_DATA"
+                    TextToSpeech.LANG_NOT_SUPPORTED -> "LANG_NOT_SUPPORTED"
+                    else -> "UNKNOWN($result)"
+                }
+                Log.i(TAG, "TTS setLanguage(locale=$locale, country=${locale.country}) -> $resultName")
                 if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
                     languageSet = true
                     break
                 }
             }
             if (!languageSet) {
+                Log.w(TAG, "TTS: primary locale candidates failed, scanning all available locales for zh")
                 for (loc in Locale.getAvailableLocales()) {
                     if (loc.language == "zh") {
-                        tts?.setLanguage(loc)
-                        languageSet = true
-                        Log.i(TAG, "TTS fallback locale $loc")
-                        break
+                        val result = activeTts.setLanguage(loc)
+                        Log.i(TAG, "TTS fallback setLanguage($loc) result=$result")
+                        if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
+                            languageSet = true
+                            break
+                        }
                     }
                 }
             }
             if (languageSet) {
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {}
+                val voices = try { activeTts.voices } catch (e: Exception) { null }
+                Log.i(TAG, "TTS voices available: ${voices?.size ?: "n/a"}, current defaultVoice=${try { activeTts.voice?.name } catch (e: Exception) { "n/a" }}")
+                activeTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        Log.d(TAG, "TTS utterance onStart id=$utteranceId")
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        Log.d(TAG, "TTS utterance onDone id=$utteranceId")
+                    }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        Log.e(TAG, "TTS utterance error: $utteranceId")
+                        Log.e(TAG, "TTS utterance onError id=$utteranceId")
                     }
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        Log.e(TAG, "TTS utterance error: $utteranceId code=$errorCode")
+                        Log.e(TAG, "TTS utterance onError id=$utteranceId code=$errorCode")
                     }
                 })
                 isTtsReady = true
-                Log.i(TAG, "TTS ready, engineIndex=$engineIndex language=$languageSet")
+                Log.i(TAG, "TTS READY engineIndex=$engineIndex isTtsReady=true")
             } else {
-                Log.e(TAG, "TTS: no zh voice data installed")
+                Log.e(TAG, "TTS: no usable voice data installed for any zh locale")
+                isTtsReady = false
             }
         }
     }
 
     private fun resolveEngineList(): List<String> {
         val result = linkedSetOf<String>()
+        // 第一优先：Settings.Secure 中保存的默认引擎
         try {
             val engine = Settings.Secure.getString(appContext.contentResolver, "tts_default_synth")
+            Log.d(TAG, "TTS resolve: Settings.Secure.tts_default_synth=$engine")
             if (!engine.isNullOrBlank()) {
                 result.add(engine)
-                Log.i(TAG, "TTS engine from Settings.Secure: $engine")
+                Log.i(TAG, "TTS resolve: added from Settings.Secure: $engine")
             }
         } catch (e: Exception) {
-            Log.w(TAG, "TTS Settings.Secure failed: ${e.message}")
+            Log.w(TAG, "TTS resolve: Settings.Secure failed: ${e.message}")
         }
+        // 第二优先：反射 TextToSpeech.getDefaultEngine()
         try {
             val method = TextToSpeech::class.java.getMethod("getDefaultEngine")
             val engine = method.invoke(null) as? String
+            Log.d(TAG, "TTS resolve: reflection getDefaultEngine=$engine")
             if (!engine.isNullOrBlank()) {
                 result.add(engine)
-                Log.i(TAG, "TTS engine from reflection: $engine")
+                Log.i(TAG, "TTS resolve: added from reflection: $engine")
             }
         } catch (e: Exception) {
-            Log.w(TAG, "TTS reflection failed: ${e.message}")
+            Log.w(TAG, "TTS resolve: reflection getDefaultEngine failed: ${e.message}")
         }
+        // 第三优先：PackageManager 扫描所有 TTS_SERVICE
         try {
             val intent = android.content.Intent("android.intent.action.TTS_SERVICE")
             val infos = appContext.packageManager.queryIntentServices(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            Log.i(TAG, "TTS PackageManager found ${infos.size} engines")
+            Log.i(TAG, "TTS resolve: PackageManager found ${infos.size} TTS engines")
             for (info in infos) {
                 val pkg = info.serviceInfo.packageName
                 if (pkg !in result) {
                     result.add(pkg)
-                    Log.i(TAG, "TTS engine from PackageManager: $pkg")
+                    Log.i(TAG, "TTS resolve: added from PackageManager: $pkg")
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "TTS PackageManager query failed: ${e.message}")
+            Log.w(TAG, "TTS resolve: PackageManager query failed: ${e.message}")
         }
+        Log.i(TAG, "TTS resolve: final list=$result")
         return result.toList()
     }
 
@@ -279,29 +376,39 @@ class PourOverViewModel @Inject constructor(
         tickSoundId = soundPool?.load(appContext, res.getIdentifier("tick", "raw", pkg), 1) ?: 0
         tickAlertSoundId = soundPool?.load(appContext, res.getIdentifier("tick_alert", "raw", pkg), 1) ?: 0
         dingSoundId = soundPool?.load(appContext, res.getIdentifier("ding", "raw", pkg), 1) ?: 0
+        Log.i(TAG, "TTS_TICK: initSoundPool channel=USAGE_MEDIA click=$clickSoundId tick=$tickSoundId tickAlert=$tickAlertSoundId ding=$dingSoundId")
     }
 
     fun playClickSound() {
         val state = themeManager.state.value
         if (state.alertMode.hasSound) {
-            soundPool?.play(clickSoundId, 0.9f, 0.9f, 1, 0, 1f)
+            val id = soundPool?.play(clickSoundId, 0.15f, 0.15f, 1, 0, 1f) ?: 0
+            Log.d(TAG, "TTS_TICK: playClickSound soundId=$clickSoundId playResult=$id alertMode=${state.alertMode}")
+        } else {
+            Log.d(TAG, "TTS_TICK: playClickSound SKIPPED (alertMode=${state.alertMode} hasSound=false)")
         }
     }
 
     private fun playTickSound(remainingSeconds: Int) {
         val alertState = themeManager.state.value
-        if (!alertState.alertMode.hasSound) return
+        if (!alertState.alertMode.hasSound) {
+            Log.d(TAG, "TTS_TICK: playTickSound SKIPPED (alertMode=${alertState.alertMode} hasSound=false) remaining=$remainingSeconds")
+            return
+        }
         if (remainingSeconds <= 10) {
-            soundPool?.play(tickAlertSoundId, 0.9f, 0.9f, 1, 0, 1f)
+            val id = soundPool?.play(tickAlertSoundId, 0.3f, 0.3f, 1, 0, 1f) ?: 0
+            Log.d(TAG, "TTS_TICK: playTickSound remaining=$remainingSeconds (last-10) soundId=$tickAlertSoundId playResult=$id")
         } else {
-            soundPool?.play(tickSoundId, 0.9f, 0.9f, 1, 0, 1f)
+            val id = soundPool?.play(tickSoundId, 0.12f, 0.12f, 1, 0, 1f) ?: 0
+            Log.d(TAG, "TTS_TICK: playTickSound remaining=$remainingSeconds soundId=$tickSoundId playResult=$id")
         }
     }
 
     private fun playDingSound() {
         val alertState = themeManager.state.value
         if (alertState.alertMode.hasSound) {
-            soundPool?.play(dingSoundId, 0.9f, 0.9f, 1, 0, 1f)
+            val id = soundPool?.play(dingSoundId, 0.35f, 0.35f, 1, 0, 1f) ?: 0
+            Log.d(TAG, "TTS_TICK: playDingSound soundId=$dingSoundId playResult=$id")
         }
     }
 
@@ -344,23 +451,26 @@ class PourOverViewModel @Inject constructor(
     }
 
     private fun speak(text: String) {
-        if (!isTtsReady || text.isBlank()) {
-            Log.w(TAG, "TTS speak skipped: ready=$isTtsReady text='${text.take(30)}'")
+        val activeTts = tts
+        if (!isTtsReady || text.isBlank() || activeTts == null) {
+            Log.w(TAG, "TTS speak skipped: ready=$isTtsReady tts=${if (activeTts == null) "null" else "ok"} text='${text.take(30)}'")
             return
         }
         val utteranceId = "driplab_${System.currentTimeMillis()}"
         val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.9f)
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
             putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
         }
-        val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+        val enginesActive = try { activeTts.engines?.joinToString() ?: "n/a" } catch (e: Exception) { "n/a" }
+        Log.d(TAG, "TTS speak: id=$utteranceId text='${text.take(50)}' engine=${activeTts.defaultEngine} voicesTotal=$enginesActive")
+        val result = activeTts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
         if (result == TextToSpeech.SUCCESS) {
-            Log.d(TAG, "TTS speak enqueued: id=$utteranceId")
+            Log.d(TAG, "TTS speak enqueued OK: id=$utteranceId")
         } else {
-            Log.e(TAG, "TTS speak failed: result=$result, reinitializing")
+            Log.e(TAG, "TTS speak FAIL: result=$result, reinitializing")
             isTtsReady = false
-            tts?.stop()
-            tts?.shutdown()
+            activeTts.stop()
+            activeTts.shutdown()
             tts = null
             initTts()
         }
@@ -455,7 +565,8 @@ class PourOverViewModel @Inject constructor(
             coffeeWeight = recipe.coffeeWeight,
             currentMethod = recipe.method,
             showRecipeDropdown = false,
-            showRecipeConfirmDialog = false
+            showRecipeConfirmDialog = false,
+            prepPrompt = ""
         )
         updateCoffeeWeight(recipe.coffeeWeight)
         selectRatioByLabel(recipe.waterRatio)
@@ -495,7 +606,91 @@ class PourOverViewModel @Inject constructor(
         }
     }
 
+    private val beanPrep = BrewBeanPrep(coffeeBeanDao)
+
+    private fun observeBeans() {
+        viewModelScope.launch {
+            coffeeBeanDao.observeAll().collect { list ->
+                _uiState.value = _uiState.value.copy(beans = list)
+            }
+        }
+    }
+
+    fun onPrepareClick() {
+        speakPreparation()
+        val hasBeans = _uiState.value.beans.any { !it.archived }
+        if (hasBeans) {
+            _uiState.value = _uiState.value.copy(showBeanPicker = true)
+        } else {
+            confirmBeanSelection(null)
+        }
+    }
+
+    fun dismissBeanPicker() {
+        _uiState.value = _uiState.value.copy(showBeanPicker = false)
+    }
+
+    fun confirmBeanSelection(bean: CoffeeBeanEntity?) {
+        val grams = _uiState.value.coffeeWeight
+        viewModelScope.launch {
+            val latest = beanPrep.confirm(bean, grams)
+            val msg = if (latest != null) {
+                "已从豆仓扣除 ${CoffeeBeanUtils.formatAmount(grams)}g，剩余 ${CoffeeBeanUtils.formatAmount(latest.remainingGrams)}g"
+            } else {
+                "本次不使用豆仓咖啡豆"
+            }
+            _uiState.value = _uiState.value.copy(
+                showBeanPicker = false,
+                selectedBean = latest,
+                prepDone = true,
+                prepToastMessage = msg
+            )
+        }
+    }
+
+    fun speakPreparation() {
+        val prepText = _uiState.value.selectedRecipe?.preparation?.trim().orEmpty()
+        if (prepText.isEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                prepPrompt = "",
+                prepToastMessage = "当前配方未填写准备提示"
+            )
+            return
+        }
+        _uiState.value = _uiState.value.copy(
+            prepPrompt = prepText,
+            prepToastMessage = null
+        )
+        Log.d(TAG, "TTS prepare: start text='${prepText.take(50)}' ready=$isTtsReady")
+        viewModelScope.launch {
+            if (!isTtsReady) {
+                if (tts == null) initTts()
+                var waited = 0
+                while (!isTtsReady && waited < 2000) {
+                    delay(100)
+                    waited += 100
+                }
+            }
+            if (isTtsReady) {
+                speak(prepText)
+                Log.d(TAG, "TTS prepare: speak queued")
+            } else {
+                Log.w(TAG, "TTS prepare: engine not ready after wait, skipped")
+                _uiState.value = _uiState.value.copy(prepToastMessage = "语音引擎尚未就绪，请稍后重试")
+            }
+        }
+    }
+
+    fun clearPrepToastMessage() {
+        _uiState.value = _uiState.value.copy(prepToastMessage = null)
+    }
+
     fun startBrewing() {
+        if (!_uiState.value.prepDone) {
+            _uiState.value = _uiState.value.copy(prepToastMessage = "请先点击准备并选择咖啡豆")
+            return
+        }
+        beanPrep.markStarted()
         if (!isTtsReady) {
             initTts()
         }
@@ -507,14 +702,29 @@ class PourOverViewModel @Inject constructor(
             createDefaultRecipe(state)
         }
         val startTime = System.currentTimeMillis()
-        _uiState.value = _uiState.value.copy(brewStartTime = startTime, noteAutoSaved = false)
+        deletePendingPhotoFile()
+        savedNote = null
+        _uiState.value = _uiState.value.copy(
+            brewStartTime = startTime,
+            noteAutoSaved = false,
+            prepPrompt = "",
+            completionHandled = false,
+            showPhotoPrompt = false,
+            showPhotoConfirm = false,
+            pendingPhotoPath = null
+        )
         brewTimer.loadRecipe(recipe)
         brewTimer.start()
 
         viewModelScope.launch {
             brewTimer.brewState.collect { brewState ->
                 _uiState.value = _uiState.value.copy(brewState = brewState)
-                if (brewState.isComplete && !_uiState.value.noteAutoSaved) {
+                activeMethodSession.setBrewInProgress(brewState.isRunning || brewState.isPaused)
+                if (brewState.isComplete && !_uiState.value.completionHandled) {
+                    _uiState.value = _uiState.value.copy(
+                        completionHandled = true,
+                        showPhotoPrompt = true
+                    )
                     saveBrewNote()
                 }
             }
@@ -524,11 +734,24 @@ class PourOverViewModel @Inject constructor(
     private fun buildProportionalRecipe(original: Recipe, newTotalWater: Float): Recipe {
         val originalTotal = original.steps.sumOf { it.targetWater }.toFloat()
         if (originalTotal <= 0f) return original
+        val scaleFactor = newTotalWater / originalTotal
+
+        val originalTotalDuration = original.steps.sumOf { it.duration }
+        val newTotalDuration = (originalTotalDuration * scaleFactor).toInt()
+
         return original.copy(
             steps = original.steps.map { step ->
-                val proportion = step.targetWater / originalTotal
-                val newTarget = (proportion * newTotalWater).roundToInt()
-                step.copy(targetWater = newTarget)
+                val newWater = if (step.waterRatio > 0f) {
+                    (newTotalWater * step.waterRatio / 100f).roundToInt()
+                } else {
+                    (step.targetWater * scaleFactor).roundToInt()
+                }
+                val newDuration = if (step.durationRatio > 0f) {
+                    (newTotalDuration * step.durationRatio / 100f).roundToInt().coerceAtLeast(1)
+                } else {
+                    (step.duration * scaleFactor).roundToInt().coerceAtLeast(1)
+                }
+                step.copy(targetWater = newWater, duration = newDuration)
             }
         )
     }
@@ -543,15 +766,94 @@ class PourOverViewModel @Inject constructor(
 
     fun stopBrewing() {
         brewTimer.stop()
-        _uiState.value = _uiState.value.copy(brewState = BrewState())
+        deletePendingPhotoFile()
+        savedNote = null
+        activeMethodSession.setBrewInProgress(false)
+        viewModelScope.launch {
+            beanPrep.reset()
+            _uiState.value = _uiState.value.copy(
+                prepDone = false,
+                selectedBean = null,
+                showBeanPicker = false
+            )
+        }
+        _uiState.value = _uiState.value.copy(
+            brewState = BrewState(),
+            prepPrompt = "",
+            showPhotoPrompt = false,
+            showPhotoConfirm = false,
+            pendingPhotoPath = null
+        )
     }
 
     fun advanceToNextStep() {
         brewTimer.skipToNextStep()
     }
 
+    // ──────────────────────── 拍照与笔记 ────────────────────────
+
+    fun dismissPhotoPromptForCamera() {
+        _uiState.value = _uiState.value.copy(showPhotoPrompt = false)
+    }
+
+    fun onPhotoCaptured(path: String) {
+        val old = _uiState.value.pendingPhotoPath
+        if (!old.isNullOrBlank() && old != path) File(old).delete()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = path,
+            showPhotoPrompt = false,
+            showPhotoConfirm = true
+        )
+    }
+
+    fun onCameraCancelled() {
+        _uiState.value = _uiState.value.copy(
+            showPhotoPrompt = false,
+            showPhotoConfirm = false,
+            pendingPhotoPath = null
+        )
+    }
+
+    fun discardPendingPhoto() {
+        deletePendingPhotoFile()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = null,
+            showPhotoConfirm = false,
+            showPhotoPrompt = false
+        )
+    }
+
+    fun confirmPhotoIncluded() {
+        val path = _uiState.value.pendingPhotoPath.orEmpty()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = null,
+            showPhotoConfirm = false,
+            showPhotoPrompt = false
+        )
+        updateSavedNote { it.copy(photoPath = path, photoPaths = path) }
+    }
+
+    fun skipPhoto() {
+        deletePendingPhotoFile()
+        _uiState.value = _uiState.value.copy(
+            pendingPhotoPath = null,
+            showPhotoConfirm = false,
+            showPhotoPrompt = false
+        )
+    }
+
+    private fun deletePendingPhotoFile() {
+        _uiState.value.pendingPhotoPath?.let { path ->
+            if (path.isNotBlank()) File(path).delete()
+        }
+    }
+
+    private var savedNote: BrewNote? = null
+    private var pendingSaveJob: kotlinx.coroutines.Job? = null
+
     private fun saveBrewNote() {
         val state = _uiState.value
+        if (state.noteAutoSaved || state.brewStartTime == 0L) return
         val endTime = System.currentTimeMillis()
         _uiState.value = _uiState.value.copy(brewEndTime = endTime, noteAutoSaved = true)
 
@@ -568,11 +870,32 @@ class PourOverViewModel @Inject constructor(
             endTimeMillis = endTime,
             totalTime = state.brewState.elapsedSeconds,
             rating = 0,
-            review = ""
+            review = "",
+            photoPath = "",
+            beanBrand = beanPrep.selectedBean?.brand.orEmpty(),
+            beanSpecies = beanPrep.selectedBean?.species.orEmpty(),
+            beanRoastLevel = beanPrep.selectedBean?.roastLevel.orEmpty(),
+            beanProcessMethod = beanPrep.selectedBean?.processMethod.orEmpty(),
         )
+        savedNote = note
+        pendingSaveJob = viewModelScope.launch {
+            val id = brewNoteRepository.saveNote(note)
+            savedNote = savedNote?.copy(id = id)
+        }
+    }
 
+    private fun updateSavedNote(transform: (BrewNote) -> BrewNote) {
         viewModelScope.launch {
-            brewNoteRepository.saveNote(note)
+            pendingSaveJob?.join()
+            val base = savedNote ?: return@launch
+            val updated = transform(base)
+            val finalId = if (updated.id > 0) {
+                brewNoteRepository.updateNote(updated)
+                updated.id
+            } else {
+                brewNoteRepository.saveNote(updated)
+            }
+            savedNote = updated.copy(id = finalId)
         }
     }
 
@@ -603,6 +926,7 @@ class PourOverViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        activeMethodSession.setBrewInProgress(false)
         isTtsReady = false
         tts?.stop()
         tts?.shutdown()
@@ -613,5 +937,6 @@ class PourOverViewModel @Inject constructor(
         private const val TAG = "DripLab"
         private const val PREFS_NAME = "driplab_prefs"
         private const val KEY_LAST_RECIPE_ID = "last_recipe_id"
+        private const val KEY_TTS_ENGINE = "tts_engine"
     }
 }
