@@ -234,7 +234,7 @@ fun BeanCellarScreen(
 }
 
 private fun beanTitle(bean: CoffeeBeanEntity): String =
-    bean.species.ifBlank { bean.brand.ifBlank { bean.variety.ifBlank { "未命名咖啡豆" } } }
+    bean.species.ifBlank { bean.brand.ifBlank { "未命名咖啡豆" } }
 
 @Composable
 private fun BeanCard(
@@ -248,7 +248,7 @@ private fun BeanCard(
         photoPaths.firstOrNull()?.takeIf { File(it).exists() }?.let { BitmapFactory.decodeFile(it) }
     }
     val flavors = remember(bean.flavors) { CoffeeBeanUtils.parseFlavors(bean.flavors) }
-    val subtitle = listOf(bean.brand, bean.variety, bean.processMethod, bean.roastLevel)
+    val subtitle = listOf(bean.brand, bean.processMethod, bean.roastLevel)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
 
