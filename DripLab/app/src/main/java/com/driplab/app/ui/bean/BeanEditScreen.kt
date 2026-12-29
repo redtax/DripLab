@@ -538,7 +538,7 @@ private fun SelfLearningField(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun FlavorInputRow(
     value: String,

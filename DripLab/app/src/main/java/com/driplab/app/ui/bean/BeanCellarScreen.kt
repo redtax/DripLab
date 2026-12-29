@@ -385,7 +385,7 @@ private fun roastFreshnessText(roastDate: Long): String {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun BeanLibraryDialog(
     library: List<OptionLibraryEntity>,
