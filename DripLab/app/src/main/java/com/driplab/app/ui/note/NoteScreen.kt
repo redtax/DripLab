@@ -83,6 +83,7 @@ fun NoteScreen(
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    var detailEntry by remember { mutableStateOf<TimelineEntry?>(null) }
     val rows = buildTimelineRows(
         entries = state.entries,
         now = System.currentTimeMillis(),
@@ -225,6 +226,7 @@ fun NoteScreen(
                                 is TimelineRow.NoteRow -> TimelineNoteCard(
                                     entry = row.entry,
                                     highlighted = row.highlighted,
+                                    onOpenDetail = { detailEntry = row.entry },
                                     onEdit = {
                                         when (row.entry.method) {
                                             BrewMethod.FRENCH_PRESS -> onEditFrenchPressNote(row.entry.id)
@@ -283,6 +285,23 @@ fun NoteScreen(
                 }
             )
         }
+    }
+
+    detailEntry?.let { entry ->
+        NoteDetailDialog(
+            entry = entry,
+            onDismiss = { detailEntry = null },
+            onEdit = {
+                detailEntry = null
+                when (entry.method) {
+                    BrewMethod.FRENCH_PRESS -> onEditFrenchPressNote(entry.id)
+                    BrewMethod.VIETNAM_DRIP -> onEditVietnameseDripNote(entry.id)
+                    BrewMethod.MOKA_POT -> onEditMokaPotNote(entry.id)
+                    BrewMethod.PORTABLE_COFFEE -> onEditPortableCoffeeNote(entry.id)
+                    else -> onEditPourOverNote(entry.id)
+                }
+            }
+        )
     }
 }
 
@@ -369,6 +388,7 @@ private fun TenDayHeaderRow(row: TimelineRow.TenDayHeader, onClick: () -> Unit) 
 private fun TimelineNoteCard(
     entry: TimelineEntry,
     highlighted: Boolean,
+    onOpenDetail: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -396,7 +416,7 @@ private fun TimelineNoteCard(
     var viewerIndex by remember(entry.key) { mutableStateOf<Int?>(null) }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDetail),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (highlighted) {
