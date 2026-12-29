@@ -255,6 +255,7 @@ class BeanEditViewModel @Inject constructor(
                 val ok = runCatching {
                     appContext.contentResolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { output -> input.copyTo(output) }
+                        true
                     } ?: false
                 }.getOrDefault(false)
                 if (ok) added.add(target.absolutePath)
