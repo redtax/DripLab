@@ -74,10 +74,25 @@ fun NotePhotoThumbnailStrip(
     val listState = rememberLazyListState()
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val maxItemWidth = if (existing.size == 1) maxWidth else maxWidth * 0.9f
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(height),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (existing.size > 1) {
+                Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.Center) {
+                    if (listState.canScrollBackward) {
+                        Icon(
+                            Icons.Default.KeyboardArrowLeft,
+                            contentDescription = "向左还有照片",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+            }
             LazyRow(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().height(height),
+                modifier = Modifier.weight(1f).height(height),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 userScrollEnabled = true
             ) {
@@ -115,26 +130,14 @@ fun NotePhotoThumbnailStrip(
                     }
                 }
             }
-            if (listState.canScrollBackward || listState.canScrollForward) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (listState.canScrollBackward) {
-                        Icon(
-                            Icons.Default.KeyboardArrowLeft,
-                            contentDescription = "向左还有照片",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
+            if (existing.size > 1) {
+                Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.Center) {
                     if (listState.canScrollForward) {
                         Icon(
                             Icons.Default.KeyboardArrowRight,
                             contentDescription = "向右还有照片",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
