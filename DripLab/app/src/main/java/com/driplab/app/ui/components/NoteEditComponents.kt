@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -208,6 +210,7 @@ fun NotePhotoSection(
     onAddPhoto: () -> Unit,
     onRemovePhoto: (String) -> Unit
 ) {
+    var viewerIndex by remember { mutableStateOf<Int?>(null) }
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -221,35 +224,21 @@ fun NotePhotoSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            photoPaths.forEachIndexed { index, path ->
-                val file = remember(path) { File(path) }
-                val bitmap = remember(path) {
-                    if (file.exists()) BitmapFactory.decodeFile(path) else null
-                }
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "照片 ${index + 1}",
-                            modifier = Modifier.fillMaxWidth().height(160.dp),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Text(
-                            "照片文件不存在：$path",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
+            } else {
+                NotePhotoThumbnailStrip(
+                    photoPaths = photoPaths,
+                    height = 180.dp,
+                    onClick = { viewerIndex = it }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    photoPaths.forEachIndexed { index, path ->
                         OutlinedButton(onClick = { onRemovePhoto(path) }) {
                             Icon(Icons.Default.Delete, contentDescription = null)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("删除照片", color = MaterialTheme.colorScheme.error)
+                            Text("删除第${index + 1}张", color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -268,6 +257,13 @@ fun NotePhotoSection(
                 )
             }
         }
+    }
+    viewerIndex?.let { index ->
+        NotePhotoViewerDialog(
+            photoPaths = photoPaths,
+            initialIndex = index,
+            onDismiss = { viewerIndex = null }
+        )
     }
 }
 

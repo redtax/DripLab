@@ -359,9 +359,10 @@ private fun TimelineNoteCard(
         isPortable -> "便携咖啡"
         else -> "手冲"
     }
-    val photoBitmap = remember(entry.photoPath) {
-        entry.photoPath.takeIf { it.isNotBlank() && File(it).exists() }?.let { BitmapFactory.decodeFile(it) }
+    val photoPaths = remember(entry.photoPath, entry.photoPaths) {
+        com.driplab.app.core.photo.NotePhotoUtils.parsePhotoPaths(entry.photoPath, entry.photoPaths)
     }
+    var viewerIndex by remember(entry.key) { mutableStateOf<Int?>(null) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -543,13 +544,12 @@ private fun TimelineNoteCard(
                     )
                 }
 
-                if (photoBitmap != null) {
+                if (photoPaths.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Image(
-                        bitmap = photoBitmap.asImageBitmap(),
-                        contentDescription = "冲煮照片",
-                        modifier = Modifier.fillMaxWidth().height(120.dp),
-                        contentScale = ContentScale.Crop
+                    com.driplab.app.ui.components.NotePhotoThumbnailStrip(
+                        photoPaths = photoPaths,
+                        height = 120.dp,
+                        onClick = { viewerIndex = it }
                     )
                 }
 
@@ -570,6 +570,14 @@ private fun TimelineNoteCard(
                 }
             }
         }
+    }
+
+    viewerIndex?.let { index ->
+        com.driplab.app.ui.components.NotePhotoViewerDialog(
+            photoPaths = photoPaths,
+            initialIndex = index,
+            onDismiss = { viewerIndex = null }
+        )
     }
 }
 
