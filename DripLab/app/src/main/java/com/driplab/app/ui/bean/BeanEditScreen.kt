@@ -496,6 +496,20 @@ fun BeanEditScreen(
     }
 }
 
+/** 返回匹配优先级：0 前缀、1 子串、2 顺序模糊匹配；不匹配返回 null */
+private fun fuzzyMatchRank(query: String, candidate: String): Int? {
+    if (query.isEmpty()) return 0
+    if (candidate.startsWith(query, ignoreCase = true)) return 0
+    if (candidate.contains(query, ignoreCase = true)) return 1
+    var qi = 0
+    var ci = 0
+    while (qi < query.length && ci < candidate.length) {
+        if (query[qi].equals(candidate[ci], ignoreCase = true)) qi++
+        ci++
+    }
+    return if (qi == query.length) 2 else null
+}
+
 @Composable
 private fun SelfLearningField(
     label: String,
@@ -506,17 +520,16 @@ private fun SelfLearningField(
     var expanded by remember { mutableStateOf(false) }
     val query = value.trim()
     val matched = remember(options, query) {
-        val list = if (query.isEmpty()) {
+        if (query.isEmpty()) {
             options
         } else {
-            options.filter {
-                it.value.contains(query, ignoreCase = true) &&
-                    !it.value.equals(query, ignoreCase = true)
-            }.sortedBy {
-                if (it.value.startsWith(query, ignoreCase = true)) 0 else 1
-            }
+            options.mapNotNull { option ->
+                val rank = fuzzyMatchRank(query, option.value)
+                if (rank != null && !option.value.equals(query, ignoreCase = true)) {
+                    rank to option
+                } else null
+            }.sortedBy { it.first }.map { it.second }
         }
-        list
     }
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -525,7 +538,7 @@ private fun SelfLearningField(
                 onChange(newValue)
                 val q = newValue.trim()
                 expanded = q.isNotEmpty() && options.any {
-                    it.value.contains(q, ignoreCase = true) &&
+                    fuzzyMatchRank(q, it.value) != null &&
                         !it.value.equals(q, ignoreCase = true)
                 }
             },
@@ -573,12 +586,12 @@ private fun FlavorInputRow(
         if (query.isEmpty()) {
             available
         } else {
-            available.filter {
-                it.value.contains(query, ignoreCase = true) &&
-                    !it.value.equals(query, ignoreCase = true)
-            }.sortedBy {
-                if (it.value.startsWith(query, ignoreCase = true)) 0 else 1
-            }
+            available.mapNotNull { option ->
+                val rank = fuzzyMatchRank(query, option.value)
+                if (rank != null && !option.value.equals(query, ignoreCase = true)) {
+                    rank to option
+                } else null
+            }.sortedBy { it.first }.map { it.second }
         }
     }
     Row(
@@ -592,7 +605,7 @@ private fun FlavorInputRow(
                     onChange(newValue)
                     val q = newValue.trim()
                     expanded = q.isNotEmpty() && available.any {
-                        it.value.contains(q, ignoreCase = true) &&
+                        fuzzyMatchRank(q, it.value) != null &&
                             !it.value.equals(q, ignoreCase = true)
                     }
                 },
