@@ -248,7 +248,7 @@ private fun BeanCard(
         photoPaths.firstOrNull()?.takeIf { File(it).exists() }?.let { BitmapFactory.decodeFile(it) }
     }
     val flavors = remember(bean.flavors) { CoffeeBeanUtils.parseFlavors(bean.flavors) }
-    val subtitle = listOf(bean.brand, bean.processMethod, bean.roastLevel)
+    val subtitle = listOf(bean.roastLevel, bean.processMethod, bean.brand)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
 
