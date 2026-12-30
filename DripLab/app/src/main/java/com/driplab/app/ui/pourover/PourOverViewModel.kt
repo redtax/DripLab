@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.io.File
@@ -102,6 +103,8 @@ class PourOverViewModel @Inject constructor(
     private var tickAlertSoundId: Int = 0
     private var dingSoundId: Int = 0
 
+    private val beanPrep = BrewBeanPrep(coffeeBeanDao)
+
     init {
         loadRecipesAndAutoSelect()
         observeSessionRecipes()
@@ -115,7 +118,7 @@ class PourOverViewModel @Inject constructor(
 
     private fun observeActiveMethodSession() {
         viewModelScope.launch {
-            activeMethodSession.resetSignal.collect { signal ->
+            activeMethodSession.resetSignal.drop(1).collect { signal ->
                 if (signal > 0) {
                     stopBrewing()
                 }
@@ -605,8 +608,6 @@ class PourOverViewModel @Inject constructor(
             selectRatioPreset(idx)
         }
     }
-
-    private val beanPrep = BrewBeanPrep(coffeeBeanDao)
 
     private fun observeBeans() {
         viewModelScope.launch {
