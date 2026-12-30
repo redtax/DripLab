@@ -199,6 +199,8 @@ fun BeanDetailDialog(
                     // 基本信息
                     val basic = buildList {
                         if (bean.brand.isNotBlank()) add("品牌" to bean.brand)
+                        if (bean.region.isNotBlank()) add("产区" to bean.region)
+                        if (bean.origin.isNotBlank()) add("产地" to bean.origin)
                         if (bean.variety.isNotBlank()) add("品种" to bean.variety)
                         if (bean.species.isNotBlank()) add("豆种 / 型号 / 俗名" to bean.species)
                         if (bean.roastLevel.isNotBlank()) add("烘焙度" to bean.roastLevel)
@@ -286,8 +288,10 @@ fun BeanDetailDialog(
 
                     // 生产与保质
                     val production = buildList {
+                        if (bean.standardCode.isNotBlank()) add("产品标准代码" to bean.standardCode)
                         if (bean.licenseNumber.isNotBlank()) add("生产许可证编号" to bean.licenseNumber)
                         if (bean.producer.isNotBlank()) add("生产商" to bean.producer)
+                        if (bean.producerAddress.isNotBlank()) add("生产商地址" to bean.producerAddress)
                         if (bean.processingStation.isNotBlank()) add("处理站" to bean.processingStation)
                         if (bean.roaster.isNotBlank()) add("烘焙商" to bean.roaster)
                     }
