@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.driplab.app.core.bean.CoffeeBeanUtils
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 
+private const val NO_BEAN_ID = -1L
+
 @Composable
 fun BeanSelectionDialog(
     beans: List<CoffeeBeanEntity>,
@@ -58,20 +60,56 @@ fun BeanSelectionDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                if (selectable.isEmpty()) {
-                    Text(
-                        "豆仓里还没有咖啡豆，可以先到「我的 → 我的豆仓」添加，或本次不使用豆仓咖啡豆。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val noneSelected = pickedId == NO_BEAN_ID
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { pickedId = NO_BEAN_ID },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (noneSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            }
+                        )
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = noneSelected,
+                                onClick = { pickedId = NO_BEAN_ID }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "本次不使用豆仓",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "不扣减豆仓用量，仅记录冲煮参数",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (selectable.isEmpty()) {
+                        Text(
+                            "豆仓里还没有咖啡豆，可以先到「我的 → 我的豆仓」添加。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
                         selectable.forEach { bean ->
                             val selected = bean.id == pickedId
                             val title = bean.species.ifBlank {
@@ -128,16 +166,13 @@ fun BeanSelectionDialog(
             }
         },
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onConfirm(null) }) {
-                    Text("本次不使用豆仓")
-                }
-                Button(
-                    onClick = { onConfirm(selectable.find { it.id == pickedId }) },
-                    enabled = selectable.any { it.id == pickedId }
-                ) {
-                    Text("确定")
-                }
+            Button(
+                onClick = {
+                    onConfirm(if (pickedId == NO_BEAN_ID) null else selectable.find { it.id == pickedId })
+                },
+                enabled = pickedId == NO_BEAN_ID || selectable.any { it.id == pickedId }
+            ) {
+                Text("确定")
             }
         },
         dismissButton = {

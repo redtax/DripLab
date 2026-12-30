@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -86,6 +87,7 @@ fun BeanCellarScreen(
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     var showLibrary by remember { mutableStateOf(false) }
+    var detailBean by remember { mutableStateOf<CoffeeBeanEntity?>(null) }
 
     LaunchedEffect(state.toast) {
         state.toast?.let {
@@ -198,7 +200,8 @@ fun BeanCellarScreen(
                     items(visibleBeans, key = { it.id }) { bean ->
                         BeanCard(
                             bean = bean,
-                            onClick = { onEditBean(bean.id) },
+                            onClick = { detailBean = bean },
+                            onEdit = { onEditBean(bean.id) },
                             onToggleArchive = { viewModel.toggleArchive(bean) },
                             onDelete = { viewModel.requestDelete(bean) }
                         )
@@ -213,6 +216,17 @@ fun BeanCellarScreen(
             library = state.library,
             onDeleteCustom = { viewModel.deleteCustomOption(it) },
             onDismiss = { showLibrary = false }
+        )
+    }
+
+    detailBean?.let { bean ->
+        BeanDetailDialog(
+            bean = bean,
+            onDismiss = { detailBean = null },
+            onEdit = {
+                detailBean = null
+                onEditBean(bean.id)
+            }
         )
     }
 
@@ -240,6 +254,7 @@ private fun beanTitle(bean: CoffeeBeanEntity): String =
 private fun BeanCard(
     bean: CoffeeBeanEntity,
     onClick: () -> Unit,
+    onEdit: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -305,7 +320,18 @@ private fun BeanCard(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "编辑咖啡豆",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "剩余 ${CoffeeBeanUtils.formatGrams(bean.remainingGrams)}",
