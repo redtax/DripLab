@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.driplab.app.core.database.dao.BeanAssociationDao
 import com.driplab.app.core.database.dao.BrewNoteDao
 import com.driplab.app.core.database.dao.CoffeeBeanDao
 import com.driplab.app.core.database.dao.OptionLibraryDao
@@ -16,6 +17,7 @@ import com.driplab.app.core.database.dao.PortableCoffeeRecipeDao
 import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
+import com.driplab.app.core.database.entity.BeanAssociationEntity
 import com.driplab.app.core.database.entity.BrewNoteEntity
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.core.database.entity.OptionLibraryEntity
@@ -44,9 +46,10 @@ import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
         PortableCoffeeRecipeEntity::class,
         PortableCoffeeNoteEntity::class,
         CoffeeBeanEntity::class,
-        OptionLibraryEntity::class
+        OptionLibraryEntity::class,
+        BeanAssociationEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -62,6 +65,7 @@ abstract class DripLabDatabase : RoomDatabase() {
     abstract fun portableCoffeeNoteDao(): PortableCoffeeNoteDao
     abstract fun coffeeBeanDao(): CoffeeBeanDao
     abstract fun optionLibraryDao(): OptionLibraryDao
+    abstract fun beanAssociationDao(): BeanAssociationDao
 
     companion object {
         val MIGRATION_4_5 = object : Migration(4, 5) {
@@ -386,6 +390,31 @@ abstract class DripLabDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE `$table` ADD COLUMN `beanRoastLevel` TEXT NOT NULL DEFAULT ''")
                     db.execSQL("ALTER TABLE `$table` ADD COLUMN `beanProcessMethod` TEXT NOT NULL DEFAULT ''")
                 }
+            }
+        }
+
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `coffee_beans` ADD COLUMN `standardCode` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `coffee_beans` ADD COLUMN `producerAddress` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `coffee_beans` ADD COLUMN `region` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `coffee_beans` ADD COLUMN `origin` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bean_associations` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`brand` TEXT NOT NULL, " +
+                        "`producer` TEXT NOT NULL, " +
+                        "`producerAddress` TEXT NOT NULL, " +
+                        "`region` TEXT NOT NULL, " +
+                        "`origin` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                // 用已有豆仓数据初始化关联记录，保留原有品牌与生产商的对应关系
+                db.execSQL(
+                    "INSERT INTO `bean_associations` (`brand`,`producer`,`producerAddress`,`region`,`origin`,`createdAt`) " +
+                        "SELECT DISTINCT `brand`,`producer`,'','','',`createdAt` FROM `coffee_beans` " +
+                        "WHERE `brand` != '' OR `producer` != ''"
+                )
             }
         }
     }

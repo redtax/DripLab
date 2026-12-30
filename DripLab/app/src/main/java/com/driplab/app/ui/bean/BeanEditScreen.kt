@@ -177,7 +177,22 @@ fun BeanEditScreen(
                     label = "品牌",
                     value = state.brand,
                     onChange = { viewModel.setBrand(it) },
-                    options = state.library[BeanLibraryCategory.BRAND].orEmpty()
+                    options = state.library[BeanLibraryCategory.BRAND].orEmpty(),
+                    candidates = state.fieldCandidates[BeanLibraryCategory.BRAND].orEmpty()
+                )
+                SelfLearningField(
+                    label = "产区",
+                    value = state.region,
+                    onChange = { viewModel.setRegion(it) },
+                    options = state.library[BeanLibraryCategory.REGION].orEmpty(),
+                    candidates = state.fieldCandidates[BeanLibraryCategory.REGION].orEmpty()
+                )
+                SelfLearningField(
+                    label = "产地",
+                    value = state.origin,
+                    onChange = { viewModel.setOrigin(it) },
+                    options = state.library[BeanLibraryCategory.ORIGIN].orEmpty(),
+                    candidates = state.fieldCandidates[BeanLibraryCategory.ORIGIN].orEmpty()
                 )
                 SelfLearningField(
                     label = "品种",
@@ -256,12 +271,11 @@ fun BeanEditScreen(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
-                OutlinedTextField(
+                SelfLearningField(
+                    label = "存储位置（如：厨房柜子第二层）",
                     value = state.storageLocation,
-                    onValueChange = { viewModel.setStorageLocation(it) },
-                    label = { Text("存储位置（如：厨房柜子第二层）") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    onChange = { viewModel.setStorageLocation(it) },
+                    options = state.library[BeanLibraryCategory.STORAGE].orEmpty()
                 )
 
                 Text(
@@ -360,6 +374,12 @@ fun BeanEditScreen(
                     singleLine = true
                 )
                 SelfLearningField(
+                    label = "产品标准代码",
+                    value = state.standardCode,
+                    onChange = { viewModel.setStandardCode(it) },
+                    options = state.library[BeanLibraryCategory.STANDARD_CODE].orEmpty()
+                )
+                SelfLearningField(
                     label = "生产许可证编号",
                     value = state.licenseNumber,
                     onChange = { viewModel.setLicenseNumber(it) },
@@ -369,7 +389,15 @@ fun BeanEditScreen(
                     label = "生产商（咖啡豆庄园）",
                     value = state.producer,
                     onChange = { viewModel.setProducer(it) },
-                    options = state.library[BeanLibraryCategory.PRODUCER].orEmpty()
+                    options = state.library[BeanLibraryCategory.PRODUCER].orEmpty(),
+                    candidates = state.fieldCandidates[BeanLibraryCategory.PRODUCER].orEmpty()
+                )
+                SelfLearningField(
+                    label = "生产商地址",
+                    value = state.producerAddress,
+                    onChange = { viewModel.setProducerAddress(it) },
+                    options = state.library[BeanLibraryCategory.PRODUCER_ADDRESS].orEmpty(),
+                    candidates = state.fieldCandidates[BeanLibraryCategory.PRODUCER_ADDRESS].orEmpty()
                 )
                 SelfLearningField(
                     label = "处理站",
@@ -510,12 +538,14 @@ private fun fuzzyMatchRank(query: String, candidate: String): Int? {
     return if (qi == query.length) 2 else null
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelfLearningField(
     label: String,
     value: String,
     onChange: (String) -> Unit,
-    options: List<OptionLibraryEntity>
+    options: List<OptionLibraryEntity>,
+    candidates: List<String> = emptyList()
 ) {
     var expanded by remember { mutableStateOf(false) }
     val query = value.trim()
@@ -531,38 +561,61 @@ private fun SelfLearningField(
             }.sortedBy { it.first }.map { it.second }
         }
     }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = { newValue ->
-                onChange(newValue)
-                val q = newValue.trim()
-                expanded = q.isNotEmpty() && options.any {
-                    fuzzyMatchRank(q, it.value) != null &&
-                        !it.value.equals(q, ignoreCase = true)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { newValue ->
+                    onChange(newValue)
+                    val q = newValue.trim()
+                    expanded = q.isNotEmpty() && options.any {
+                        fuzzyMatchRank(q, it.value) != null &&
+                            !it.value.equals(q, ignoreCase = true)
+                    }
+                },
+                label = { Text(label) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { expanded = !expanded }) {
+                        Icon(Icons.Default.ArrowDropDown, contentDescription = "选择词库")
+                    }
                 }
-            },
-            label = { Text(label) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            trailingIcon = {
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = "选择词库")
+            )
+            DropdownMenu(
+                expanded = expanded && matched.isNotEmpty(),
+                onDismissRequest = { expanded = false }
+            ) {
+                matched.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.value) },
+                        onClick = {
+                            onChange(option.value)
+                            expanded = false
+                        }
+                    )
                 }
             }
-        )
-        DropdownMenu(
-            expanded = expanded && matched.isNotEmpty(),
-            onDismissRequest = { expanded = false }
-        ) {
-            matched.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.value) },
-                    onClick = {
-                        onChange(option.value)
-                        expanded = false
-                    }
+        }
+        if (candidates.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "关联候选",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
+                candidates.forEach { candidate ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onChange(candidate) },
+                        label = { Text(candidate, fontSize = 11.sp) }
+                    )
+                }
             }
         }
     }
@@ -610,7 +663,7 @@ private fun FlavorInputRow(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("输入风味或从词库选择", fontSize = 12.sp) },
+                placeholder = { Text("输入/粘贴风味，如：柑橘、花香、圣女果", fontSize = 12.sp) },
                 singleLine = true,
                 trailingIcon = {
                     IconButton(onClick = { expanded = !expanded }) {

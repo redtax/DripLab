@@ -5,8 +5,10 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.driplab.app.core.bean.CoffeeBeanUtils
+import com.driplab.app.core.database.dao.BeanAssociationDao
 import com.driplab.app.core.database.dao.CoffeeBeanDao
 import com.driplab.app.core.database.dao.OptionLibraryDao
+import com.driplab.app.core.database.entity.BeanAssociationEntity
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.core.database.entity.OptionLibraryEntity
 import com.driplab.app.data.BeanLibraryCategory
@@ -35,10 +37,15 @@ data class BeanEditUiState(
     val purchaseDate: Long = 0,
     val roastDate: Long = 0,
     val shelfLife: String = "",
+    val standardCode: String = DEFAULT_STANDARD_CODE,
     val licenseNumber: String = "",
     val producer: String = "",
+    val producerAddress: String = "",
+    val region: String = "",
+    val origin: String = "",
     val processingStation: String = "",
     val roaster: String = "",
+    val fieldCandidates: Map<String, List<String>> = emptyMap(),
     val unit: String = CoffeeBeanUtils.UNIT_GRAM,
     val totalText: String = "",
     val usedText: String = "",
@@ -53,10 +60,15 @@ data class BeanEditUiState(
     val toast: String? = null
 )
 
+const val DEFAULT_STANDARD_CODE = "NY/T605"
+
+private val FLAVOR_SEPARATORS = charArrayOf('、', ',', '，', ';', '；', '/', '|', '\n', '\t')
+
 @HiltViewModel
 class BeanEditViewModel @Inject constructor(
     private val coffeeBeanDao: CoffeeBeanDao,
     private val optionLibraryDao: OptionLibraryDao,
+    private val beanAssociationDao: BeanAssociationDao,
     @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
@@ -65,8 +77,14 @@ class BeanEditViewModel @Inject constructor(
 
     private var originalPhotoPaths: List<String> = emptyList()
     private var createdAt: Long = 0
+    private var associations: List<BeanAssociationEntity> = emptyList()
 
     init {
+        viewModelScope.launch {
+            beanAssociationDao.observeAll().collect { list ->
+                associations = list
+            }
+        }
         viewModelScope.launch {
             optionLibraryDao.observeAll().collect { options ->
                 val grouped = options.groupBy { it.category }.mapValues { (category, list) ->
@@ -106,8 +124,13 @@ class BeanEditViewModel @Inject constructor(
                 purchaseDate = bean.purchaseDate,
                 roastDate = bean.roastDate,
                 shelfLife = bean.shelfLife,
+                standardCode = bean.standardCode.ifBlank { DEFAULT_STANDARD_CODE },
                 licenseNumber = bean.licenseNumber,
                 producer = bean.producer,
+                producerAddress = bean.producerAddress,
+                region = bean.region,
+                origin = bean.origin,
+                fieldCandidates = emptyMap(),
                 processingStation = bean.processingStation,
                 roaster = bean.roaster,
                 unit = unit,
@@ -127,12 +150,11 @@ class BeanEditViewModel @Inject constructor(
         if (grams <= 0f) "" else CoffeeBeanUtils.formatAmount(CoffeeBeanUtils.fromGrams(grams, unit))
 
     fun setBrand(v: String) {
-        val state = _uiState.value
+        updateGroupField(BeanLibraryCategory.BRAND, v)
         val mapped = BeanLibraryPresets.roasterForBrand(v)
-        _uiState.value = state.copy(
-            brand = v,
-            roaster = mapped ?: state.roaster
-        )
+        if (mapped != null) {
+            _uiState.value = _uiState.value.copy(roaster = mapped)
+        }
         if (v.isBlank()) return
         viewModelScope.launch {
             val found = linkedSetOf<String>()
@@ -164,26 +186,122 @@ class BeanEditViewModel @Inject constructor(
     fun setPurchaseDate(v: Long) { _uiState.value = _uiState.value.copy(purchaseDate = v) }
     fun setRoastDate(v: Long) { _uiState.value = _uiState.value.copy(roastDate = v) }
     fun setShelfLife(v: String) { _uiState.value = _uiState.value.copy(shelfLife = v) }
+    fun setStandardCode(v: String) { _uiState.value = _uiState.value.copy(standardCode = v) }
     fun setLicenseNumber(v: String) { _uiState.value = _uiState.value.copy(licenseNumber = v) }
-    fun setProducer(v: String) { _uiState.value = _uiState.value.copy(producer = v) }
+    fun setProducer(v: String) { updateGroupField(BeanLibraryCategory.PRODUCER, v) }
+    fun setProducerAddress(v: String) { updateGroupField(BeanLibraryCategory.PRODUCER_ADDRESS, v) }
+    fun setRegion(v: String) { updateGroupField(BeanLibraryCategory.REGION, v) }
+    fun setOrigin(v: String) { updateGroupField(BeanLibraryCategory.ORIGIN, v) }
     fun setProcessingStation(v: String) { _uiState.value = _uiState.value.copy(processingStation = v) }
     fun setRoaster(v: String) { _uiState.value = _uiState.value.copy(roaster = v) }
     fun setStorageLocation(v: String) { _uiState.value = _uiState.value.copy(storageLocation = v) }
     fun setNote(v: String) { _uiState.value = _uiState.value.copy(note = v) }
     fun setArchived(v: Boolean) { _uiState.value = _uiState.value.copy(archived = v) }
 
-    fun setFlavorInput(v: String) { _uiState.value = _uiState.value.copy(flavorInput = v) }
+    /** 关联组：品牌、生产商、生产商地址、产区、产地 */
+    private val groupCategories = listOf(
+        BeanLibraryCategory.BRAND,
+        BeanLibraryCategory.PRODUCER,
+        BeanLibraryCategory.PRODUCER_ADDRESS,
+        BeanLibraryCategory.REGION,
+        BeanLibraryCategory.ORIGIN
+    )
 
-    fun addFlavor(raw: String) {
-        val value = raw.trim()
-        if (value.isEmpty()) return
-        val state = _uiState.value
-        if (!state.flavors.contains(value)) {
-            _uiState.value = state.copy(flavors = state.flavors + value, flavorInput = "")
+    private fun groupValue(state: BeanEditUiState, category: String): String = when (category) {
+        BeanLibraryCategory.BRAND -> state.brand
+        BeanLibraryCategory.PRODUCER -> state.producer
+        BeanLibraryCategory.PRODUCER_ADDRESS -> state.producerAddress
+        BeanLibraryCategory.REGION -> state.region
+        BeanLibraryCategory.ORIGIN -> state.origin
+        else -> ""
+    }
+
+    private fun withGroupValue(state: BeanEditUiState, category: String, value: String): BeanEditUiState =
+        when (category) {
+            BeanLibraryCategory.BRAND -> state.copy(brand = value)
+            BeanLibraryCategory.PRODUCER -> state.copy(producer = value)
+            BeanLibraryCategory.PRODUCER_ADDRESS -> state.copy(producerAddress = value)
+            BeanLibraryCategory.REGION -> state.copy(region = value)
+            BeanLibraryCategory.ORIGIN -> state.copy(origin = value)
+            else -> state
+        }
+
+    private fun assocValue(record: BeanAssociationEntity, category: String): String = when (category) {
+        BeanLibraryCategory.BRAND -> record.brand
+        BeanLibraryCategory.PRODUCER -> record.producer
+        BeanLibraryCategory.PRODUCER_ADDRESS -> record.producerAddress
+        BeanLibraryCategory.REGION -> record.region
+        BeanLibraryCategory.ORIGIN -> record.origin
+        else -> ""
+    }
+
+    private fun updateGroupField(category: String, value: String) {
+        var state = withGroupValue(_uiState.value, category, value)
+        val key = value.trim()
+        val candidates = mutableMapOf<String, List<String>>()
+        if (key.isNotEmpty()) {
+            val matched = associations.filter { assocValue(it, category).equals(key, ignoreCase = true) }
+            if (matched.isNotEmpty()) {
+                groupCategories.forEach { other ->
+                    if (other == category) return@forEach
+                    val options = matched
+                        .mapNotNull { assocValue(it, other).trim().takeIf { v -> v.isNotEmpty() } }
+                        .distinct()
+                    if (options.isEmpty()) return@forEach
+                    if (groupValue(state, other).isBlank()) {
+                        if (options.size == 1) {
+                            state = withGroupValue(state, other, options[0])
+                        } else {
+                            candidates[other] = options
+                        }
+                    }
+                }
+            }
+        }
+        _uiState.value = state.copy(fieldCandidates = candidates)
+    }
+
+    fun setFlavorInput(v: String) {
+        if (v.any { it in FLAVOR_SEPARATORS }) {
+            addFlavors(v)
         } else {
-            _uiState.value = state.copy(flavorInput = "")
+            _uiState.value = _uiState.value.copy(flavorInput = v)
         }
     }
+
+    fun addFlavor(raw: String) {
+        addFlavors(raw)
+    }
+
+    private fun addFlavors(raw: String) {
+        val tokens = splitFlavors(raw)
+        if (tokens.isEmpty()) {
+            _uiState.value = _uiState.value.copy(flavorInput = "")
+            return
+        }
+        val state = _uiState.value
+        val merged = (state.flavors + tokens.filter { !state.flavors.contains(it) }).distinct()
+        _uiState.value = state.copy(flavors = merged, flavorInput = "")
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            tokens.forEach { token ->
+                optionLibraryDao.insertIgnore(
+                    OptionLibraryEntity(
+                        category = BeanLibraryCategory.FLAVOR,
+                        value = token,
+                        isPreset = false,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    private fun splitFlavors(raw: String): List<String> =
+        raw.split(*FLAVOR_SEPARATORS)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
 
     fun removeFlavor(value: String) {
         _uiState.value = _uiState.value.copy(flavors = _uiState.value.flavors - value)
@@ -351,8 +469,12 @@ class BeanEditViewModel @Inject constructor(
             purchaseDate = state.purchaseDate,
             roastDate = state.roastDate,
             shelfLife = state.shelfLife.trim(),
+            standardCode = state.standardCode.trim(),
             licenseNumber = state.licenseNumber.trim(),
             producer = state.producer.trim(),
+            producerAddress = state.producerAddress.trim(),
+            region = state.region.trim(),
+            origin = state.origin.trim(),
             processingStation = state.processingStation.trim(),
             roaster = state.roaster.trim(),
             totalGrams = totalGrams,
@@ -372,6 +494,7 @@ class BeanEditViewModel @Inject constructor(
             val removedPhotos = originalPhotoPaths - state.photoPaths.toSet()
             removedPhotos.forEach { path -> runCatching { File(path).delete() } }
             learnOptions(state)
+            saveAssociation(state)
             _uiState.value = _uiState.value.copy(saved = true, toast = "已保存")
         }
     }
@@ -390,8 +513,13 @@ class BeanEditViewModel @Inject constructor(
         add(BeanLibraryCategory.PROCESS, state.processMethod)
         add(BeanLibraryCategory.ROASTER, state.roaster)
         add(BeanLibraryCategory.LICENSE, state.licenseNumber)
+        add(BeanLibraryCategory.STANDARD_CODE, state.standardCode)
         add(BeanLibraryCategory.PRODUCER, state.producer)
+        add(BeanLibraryCategory.PRODUCER_ADDRESS, state.producerAddress)
+        add(BeanLibraryCategory.REGION, state.region)
+        add(BeanLibraryCategory.ORIGIN, state.origin)
         add(BeanLibraryCategory.PROCESSING_STATION, state.processingStation)
+        add(BeanLibraryCategory.STORAGE, state.storageLocation)
         state.flavors.forEach { add(BeanLibraryCategory.FLAVOR, it) }
         pairs.forEach { (category, value) ->
             optionLibraryDao.insertIgnore(
@@ -403,6 +531,34 @@ class BeanEditViewModel @Inject constructor(
                 )
             )
         }
+    }
+
+    /** 每次保存把品牌/生产商/地址/产区/产地的非空组合作为一条新关联记录，不替换原有记录 */
+    private suspend fun saveAssociation(state: BeanEditUiState) {
+        val brand = state.brand.trim()
+        val producer = state.producer.trim()
+        val address = state.producerAddress.trim()
+        val region = state.region.trim()
+        val origin = state.origin.trim()
+        if (brand.isEmpty() && producer.isEmpty() && address.isEmpty() && region.isEmpty() && origin.isEmpty()) return
+        val exists = associations.any { record ->
+            record.brand.equals(brand, ignoreCase = true) &&
+                record.producer.equals(producer, ignoreCase = true) &&
+                record.producerAddress.equals(address, ignoreCase = true) &&
+                record.region.equals(region, ignoreCase = true) &&
+                record.origin.equals(origin, ignoreCase = true)
+        }
+        if (exists) return
+        val record = BeanAssociationEntity(
+            brand = brand,
+            producer = producer,
+            producerAddress = address,
+            region = region,
+            origin = origin,
+            createdAt = System.currentTimeMillis()
+        )
+        beanAssociationDao.insertIgnore(record)
+        associations = associations + record
     }
 
     fun clearToast() {

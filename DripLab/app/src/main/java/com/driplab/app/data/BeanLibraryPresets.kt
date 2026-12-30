@@ -14,10 +14,16 @@ object BeanLibraryCategory {
     const val LICENSE = "license"
     const val PRODUCER = "producer"
     const val PROCESSING_STATION = "processing_station"
+    const val STANDARD_CODE = "standard_code"
+    const val PRODUCER_ADDRESS = "producer_address"
+    const val REGION = "region"
+    const val ORIGIN = "origin"
+    const val STORAGE = "storage"
 
     val all = listOf(
         BRAND, VARIETY, SPECIES, ROAST, PROCESS, FLAVOR,
-        ROASTER, LICENSE, PRODUCER, PROCESSING_STATION
+        ROASTER, LICENSE, STANDARD_CODE, PRODUCER, PRODUCER_ADDRESS,
+        REGION, ORIGIN, PROCESSING_STATION, STORAGE
     )
 
     fun label(category: String): String = when (category) {
@@ -29,8 +35,13 @@ object BeanLibraryCategory {
         FLAVOR -> "风味描述"
         ROASTER -> "烘焙商"
         LICENSE -> "生产许可证编号"
+        STANDARD_CODE -> "产品标准代码"
         PRODUCER -> "生产商（庄园）"
+        PRODUCER_ADDRESS -> "生产商地址"
+        REGION -> "产区"
+        ORIGIN -> "产地"
         PROCESSING_STATION -> "处理站"
+        STORAGE -> "存储位置"
         else -> category
     }
 }
@@ -92,6 +103,28 @@ object BeanLibraryPresets {
             "坚果", "杏仁", "榛果", "花生", "奶油", "黄油", "香草", "红茶", "乌龙茶",
             "绿茶", "伯爵茶", "酒香", "朗姆酒", "威士忌", "发酵感", "木质", "烟熏",
             "香料", "肉桂", "丁香", "黑胡椒", "草本", "泥土", "矿物感"
+        ),
+        BeanLibraryCategory.STANDARD_CODE to listOf(
+            "NY/T605"
+        ),
+        BeanLibraryCategory.PRODUCER_ADDRESS to listOf(
+            "云南省保山市", "云南省普洱市", "云南省临沧市",
+            "埃塞俄比亚 耶加雪菲", "哥伦比亚 慧兰", "巴拿马 波奎特", "巴西 喜拉多"
+        ),
+        BeanLibraryCategory.REGION to listOf(
+            "云南保山", "云南普洱", "云南临沧",
+            "埃塞俄比亚耶加雪菲", "埃塞俄比亚西达摩", "埃塞俄比亚古吉",
+            "哥伦比亚慧兰", "哥伦比亚考卡", "巴西喜拉多",
+            "危地马拉安提瓜", "哥斯达黎加塔拉珠", "巴拿马波奎特",
+            "肯尼亚涅里", "印尼苏门答腊"
+        ),
+        BeanLibraryCategory.ORIGIN to listOf(
+            "中国云南", "埃塞俄比亚", "哥伦比亚", "巴西", "危地马拉",
+            "哥斯达黎加", "巴拿马", "肯尼亚", "印度尼西亚", "卢旺达",
+            "秘鲁", "洪都拉斯"
+        ),
+        BeanLibraryCategory.STORAGE to listOf(
+            "厨房柜子第二层", "常温阴凉处", "密封罐", "冰箱冷藏", "冰箱冷冻"
         )
     )
 }
