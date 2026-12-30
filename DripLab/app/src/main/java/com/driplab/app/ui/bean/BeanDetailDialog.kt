@@ -54,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.driplab.app.core.bean.BeanShareUtils
 import com.driplab.app.core.bean.CoffeeBeanUtils
+import com.driplab.app.core.database.entity.BeanConsumptionEntity
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.ui.components.NotePhotoViewerDialog
 import java.io.File
@@ -65,6 +66,7 @@ import java.util.Locale
 @Composable
 fun BeanDetailDialog(
     bean: CoffeeBeanEntity,
+    consumptions: List<BeanConsumptionEntity>,
     onDismiss: () -> Unit,
     onEdit: () -> Unit
 ) {
@@ -332,6 +334,8 @@ fun BeanDetailDialog(
                         )
                     }
 
+                    BeanConsumptionSection(consumptions = consumptions)
+
                     // 照片记录
                     if (photoPaths.isNotEmpty()) {
                         DetailSection(title = "照片记录（${photoPaths.size}）") {
@@ -369,6 +373,116 @@ fun BeanDetailDialog(
             initialIndex = index,
             onDismiss = { viewerIndex = null }
         )
+    }
+}
+
+@Composable
+private fun BeanConsumptionSection(consumptions: List<BeanConsumptionEntity>) {
+    DetailSection(title = "消费记录（${consumptions.size}）") {
+        if (consumptions.isEmpty()) {
+            Text(
+                text = "暂无消费记录，喝完归档后会自动记录。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                consumptions.forEach { record ->
+                    val unit = record.displayUnit.ifBlank { CoffeeBeanUtils.UNIT_GRAM }
+                    val unitLabel = if (unit == CoffeeBeanUtils.UNIT_OUNCE) "oz" else "g"
+                    val totalText = "${CoffeeBeanUtils.formatAmount(CoffeeBeanUtils.fromGrams(record.totalGrams, unit))}$unitLabel"
+                    val span = if (record.purchaseDate > 0L && record.finishedAt > record.purchaseDate) {
+                        formatSpan(record.finishedAt - record.purchaseDate)
+                    } else {
+                        "—"
+                    }
+                    val snapshot = listOf(record.brand, record.species, record.variety)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                        .ifBlank { "未命名咖啡豆" }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = snapshot,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "总量 $totalText",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        val purchase = if (record.purchaseDate > 0L) formatDate(record.purchaseDate) else "购买时间未填"
+                        Text(
+                            text = "$purchase → ${formatDate(record.finishedAt)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "用时跨度 $span",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                val totalGramsSum = consumptions.sumOf { it.totalGrams.toDouble() }.toFloat()
+                val spanSum = consumptions.sumOf { record ->
+                    if (record.purchaseDate > 0L && record.finishedAt > record.purchaseDate) {
+                        record.finishedAt - record.purchaseDate
+                    } else {
+                        0L
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "总消费 ${CoffeeBeanUtils.formatGrams(totalGramsSum)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "总覆盖跨度 ${formatSpan(spanSum)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatSpan(millis: Long): String {
+    if (millis <= 0L) return "0 天"
+    val days = millis / 86_400_000L
+    val hours = (millis % 86_400_000L) / 3_600_000L
+    return when {
+        days > 0 && hours > 0 -> "$days 天 $hours 小时"
+        days > 0 -> "$days 天"
+        hours > 0 -> "$hours 小时"
+        else -> "不足 1 小时"
     }
 }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.driplab.app.core.database.DripLabDatabase
 import com.driplab.app.core.database.dao.BeanAssociationDao
+import com.driplab.app.core.database.dao.BeanConsumptionDao
 import com.driplab.app.core.database.dao.BrewNoteDao
 import com.driplab.app.core.database.dao.CoffeeBeanDao
 import com.driplab.app.core.database.dao.OptionLibraryDao
@@ -82,7 +83,8 @@ object AppModule {
             DripLabDatabase.MIGRATION_12_13,
             DripLabDatabase.MIGRATION_13_14,
             DripLabDatabase.MIGRATION_14_15,
-            DripLabDatabase.MIGRATION_15_16
+            DripLabDatabase.MIGRATION_15_16,
+            DripLabDatabase.MIGRATION_16_17
         ).build()
         presetInitializer.initialize(db)
         frenchPressPresetInitializer.initialize(db)
@@ -156,6 +158,11 @@ object AppModule {
     @Provides
     fun provideBeanAssociationDao(database: DripLabDatabase): BeanAssociationDao {
         return database.beanAssociationDao()
+    }
+
+    @Provides
+    fun provideBeanConsumptionDao(database: DripLabDatabase): BeanConsumptionDao {
+        return database.beanConsumptionDao()
     }
 
     @Provides

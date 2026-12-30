@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.driplab.app.core.database.dao.BeanAssociationDao
+import com.driplab.app.core.database.dao.BeanConsumptionDao
 import com.driplab.app.core.database.dao.BrewNoteDao
 import com.driplab.app.core.database.dao.CoffeeBeanDao
 import com.driplab.app.core.database.dao.OptionLibraryDao
@@ -18,6 +19,7 @@ import com.driplab.app.core.database.dao.RecipeDao
 import com.driplab.app.core.database.dao.VietnameseDripNoteDao
 import com.driplab.app.core.database.dao.VietnameseDripRecipeDao
 import com.driplab.app.core.database.entity.BeanAssociationEntity
+import com.driplab.app.core.database.entity.BeanConsumptionEntity
 import com.driplab.app.core.database.entity.BrewNoteEntity
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.core.database.entity.OptionLibraryEntity
@@ -47,9 +49,10 @@ import com.driplab.app.core.database.entity.VietnameseDripRecipeEntity
         PortableCoffeeNoteEntity::class,
         CoffeeBeanEntity::class,
         OptionLibraryEntity::class,
-        BeanAssociationEntity::class
+        BeanAssociationEntity::class,
+        BeanConsumptionEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class DripLabDatabase : RoomDatabase() {
@@ -66,6 +69,7 @@ abstract class DripLabDatabase : RoomDatabase() {
     abstract fun coffeeBeanDao(): CoffeeBeanDao
     abstract fun optionLibraryDao(): OptionLibraryDao
     abstract fun beanAssociationDao(): BeanAssociationDao
+    abstract fun beanConsumptionDao(): BeanConsumptionDao
 
     companion object {
         val MIGRATION_4_5 = object : Migration(4, 5) {
@@ -414,6 +418,24 @@ abstract class DripLabDatabase : RoomDatabase() {
                     "INSERT INTO `bean_associations` (`brand`,`producer`,`producerAddress`,`region`,`origin`,`createdAt`) " +
                         "SELECT DISTINCT `brand`,`producer`,'','','',`createdAt` FROM `coffee_beans` " +
                         "WHERE `brand` != '' OR `producer` != ''"
+                )
+            }
+        }
+
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bean_consumptions` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`beanId` INTEGER NOT NULL, " +
+                        "`brand` TEXT NOT NULL, " +
+                        "`variety` TEXT NOT NULL, " +
+                        "`species` TEXT NOT NULL, " +
+                        "`purchaseDate` INTEGER NOT NULL, " +
+                        "`finishedAt` INTEGER NOT NULL, " +
+                        "`totalGrams` REAL NOT NULL, " +
+                        "`displayUnit` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
                 )
             }
         }

@@ -575,15 +575,15 @@ class BeanEditViewModel @Inject constructor(
                     origin = payload.origin.trim(),
                     processingStation = payload.processingStation.trim(),
                     roaster = payload.roaster.trim(),
-                    totalGrams = payload.totalGrams,
-                    usedGrams = payload.usedGrams,
-                    remainingGrams = payload.remainingGrams,
+                    totalGrams = 0f,
+                    usedGrams = 0f,
+                    remainingGrams = 0f,
                     displayUnit = payload.displayUnit.ifBlank { CoffeeBeanUtils.UNIT_GRAM },
                     storageLocation = payload.storageLocation.trim(),
                     brewSuggestions = payload.brewSuggestions,
                     note = payload.note.trim(),
                     photoPaths = CoffeeBeanUtils.encodePhotoPaths(savedPaths),
-                    archived = false,
+                    archived = true,
                     createdAt = now,
                     updatedAt = now
                 )
@@ -601,25 +601,55 @@ class BeanEditViewModel @Inject constructor(
         }
     }
 
-    fun confirmImportOverwrite() {
+    fun confirmImportUnique(brand: String, species: String) {
         val pending = _uiState.value.pendingImport ?: return
-        val conflict = pending.conflict ?: return
+        val newBrand = brand.trim()
+        val newSpecies = species.trim()
+        if (newBrand.isEmpty() && newSpecies.isEmpty()) {
+            _uiState.value = _uiState.value.copy(toast = "请至少填写品牌或豆种")
+            return
+        }
+        viewModelScope.launch {
+            val duplicate = coffeeBeanDao.findDuplicate(newBrand, newSpecies)
+            if (duplicate != null) {
+                _uiState.value = _uiState.value.copy(toast = "豆仓中已存在相同品牌+豆种，请修改")
+                return@launch
+            }
+            val entity = pending.entity.copy(brand = newBrand, species = newSpecies)
+            coffeeBeanDao.insert(entity)
+            learnEntity(entity)
+            saveAssociation(entity)
+            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已添加新的豆种信息")
+        }
+    }
+
+    /** 更新原有豆种：保留原记录 id、创建时间、库存与归档状态，仅应用用户确认的字段与照片 */
+    fun applyImportMerge(
+        existing: CoffeeBeanEntity,
+        overrides: Map<String, String>,
+        photoPaths: List<String>
+    ) {
+        val pending = _uiState.value.pendingImport
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val merged = pending.entity.copy(
-                id = conflict.id,
-                createdAt = if (conflict.createdAt > 0L) conflict.createdAt else now,
-                updatedAt = now,
-                archived = false
+            val merged = BeanInfoFields.apply(existing, overrides).copy(
+                photoPaths = CoffeeBeanUtils.encodePhotoPaths(photoPaths),
+                updatedAt = now
             )
             coffeeBeanDao.update(merged)
-            val newPaths = CoffeeBeanUtils.parsePhotoPaths(merged.photoPaths)
-            CoffeeBeanUtils.parsePhotoPaths(conflict.photoPaths).forEach { path ->
-                if (!newPaths.contains(path)) runCatching { File(path).delete() }
+            val oldPaths = CoffeeBeanUtils.parsePhotoPaths(existing.photoPaths)
+            oldPaths.forEach { path ->
+                if (!photoPaths.contains(path)) runCatching { File(path).delete() }
             }
             learnEntity(merged)
             saveAssociation(merged)
-            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已导入并覆盖原记录")
+            // 未被采用的导入照片也一并清理
+            pending?.entity?.let { imported ->
+                CoffeeBeanUtils.parsePhotoPaths(imported.photoPaths).forEach { path ->
+                    if (!photoPaths.contains(path)) runCatching { File(path).delete() }
+                }
+            }
+            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已更新原有豆种")
         }
     }
 
@@ -629,7 +659,7 @@ class BeanEditViewModel @Inject constructor(
             coffeeBeanDao.insert(pending.entity)
             learnEntity(pending.entity)
             saveAssociation(pending.entity)
-            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已导入到豆仓")
+            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已添加豆种信息到已喝完豆仓")
         }
     }
 

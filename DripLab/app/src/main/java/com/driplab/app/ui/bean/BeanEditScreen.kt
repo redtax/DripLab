@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -105,33 +104,43 @@ fun BeanEditScreen(
         if (state.saved) onBack()
     }
 
+    var importStage by remember { mutableStateOf("") }
+    LaunchedEffect(state.pendingImport) {
+        if (state.pendingImport == null) importStage = ""
+    }
     state.pendingImport?.let { pending ->
         val conflict = pending.conflict
         if (conflict != null) {
             val name = listOf(pending.entity.brand, pending.entity.species)
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
-            AlertDialog(
-                onDismissRequest = { viewModel.dismissImport() },
-                title = { Text("发现相同咖啡豆") },
-                text = {
-                    Text(
-                        "豆仓中已有「${name.ifBlank { "未命名咖啡豆" }}」相同的记录。" +
-                            "选择「覆盖」将替换原记录，选择「新增」会保留原记录并另存一条。"
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { viewModel.confirmImportOverwrite() }) {
-                        Text("覆盖", color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton(onClick = { viewModel.confirmImportAsNew() }) { Text("新增") }
-                        TextButton(onClick = { viewModel.dismissImport() }) { Text("取消") }
-                    }
-                }
-            )
+            when (importStage) {
+                "unique" -> BeanImportUniqueDialog(
+                    initialBrand = pending.entity.brand,
+                    initialSpecies = pending.entity.species,
+                    onConfirm = { brand, species -> viewModel.confirmImportUnique(brand, species) },
+                    onDismiss = { viewModel.dismissImport() }
+                )
+                "diff" -> BeanImportDiffDialog(
+                    existing = conflict,
+                    imported = pending.entity,
+                    onConfirm = { overrides, photos -> viewModel.applyImportMerge(conflict, overrides, photos) },
+                    onEdit = { importStage = "compare" },
+                    onDismiss = { viewModel.dismissImport() }
+                )
+                "compare" -> BeanImportCompareDialog(
+                    existing = conflict,
+                    imported = pending.entity,
+                    onConfirm = { overrides, photos -> viewModel.applyImportMerge(conflict, overrides, photos) },
+                    onDismiss = { importStage = "diff" }
+                )
+                else -> BeanImportConflictDialog(
+                    name = name,
+                    onAddNew = { importStage = "unique" },
+                    onUpdateExisting = { importStage = "diff" },
+                    onDismiss = { viewModel.dismissImport() }
+                )
+            }
         }
     }
 
