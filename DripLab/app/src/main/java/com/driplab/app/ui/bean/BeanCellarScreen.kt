@@ -1,5 +1,6 @@
 package com.driplab.app.ui.bean
 
+import android.app.DatePickerDialog
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -24,11 +25,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -63,6 +66,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -209,7 +213,9 @@ fun BeanCellarScreen(
                                     Toast.makeText(context, "分享失败，请重试", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            onToggleArchive = { viewModel.toggleArchive(bean) },
+                            onToggleArchive = {
+                                if (bean.archived) viewModel.requestRestore(bean) else viewModel.requestArchive(bean)
+                            },
                             onDelete = { viewModel.requestDelete(bean) }
                         )
                     }
@@ -229,10 +235,121 @@ fun BeanCellarScreen(
     detailBean?.let { bean ->
         BeanDetailDialog(
             bean = bean,
+            consumptions = state.consumptions.filter { it.beanId == bean.id },
             onDismiss = { detailBean = null },
             onEdit = {
                 detailBean = null
                 onEditBean(bean.id)
+            }
+        )
+    }
+
+    state.archiveTarget?.let { target ->
+        val unit = target.displayUnit.ifBlank { CoffeeBeanUtils.UNIT_GRAM }
+        val unitLabel = if (unit == CoffeeBeanUtils.UNIT_OUNCE) "oz" else "g"
+        var remainingText by remember(target.id) {
+            mutableStateOf(CoffeeBeanUtils.formatAmount(CoffeeBeanUtils.fromGrams(target.remainingGrams, unit)))
+        }
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissArchive() },
+            title = { Text("喝完归档") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "「${beanTitle(target)}」当前剩余 " +
+                            "${CoffeeBeanUtils.formatAmount(CoffeeBeanUtils.fromGrams(target.remainingGrams, unit))}$unitLabel，" +
+                            "确认已喝完并归档吗？"
+                    )
+                    OutlinedTextField(
+                        value = remainingText,
+                        onValueChange = { remainingText = it },
+                        label = { Text("归档时剩余量（$unitLabel，可修改）") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    Text(
+                        "归档后会记录一笔消费记录（购买时间 → 喝完时间）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmArchive(remainingText) }) { Text("确认归档") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissArchive() }) { Text("取消") }
+            }
+        )
+    }
+
+    state.restoreTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissRestore() },
+            title = { Text("恢复在喝") },
+            text = { Text("「${beanTitle(target)}」已归档。请问是买了新的一袋，还是误操作恢复？") },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { viewModel.chooseRestoreNewBag() }) { Text("买了新的一袋") }
+                    TextButton(onClick = { viewModel.confirmRestoreMistake() }) { Text("误操作恢复") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissRestore() }) { Text("取消") }
+            }
+        )
+    }
+
+    state.newBagTarget?.let { target ->
+        val unit = target.displayUnit.ifBlank { CoffeeBeanUtils.UNIT_GRAM }
+        val unitLabel = if (unit == CoffeeBeanUtils.UNIT_OUNCE) "oz" else "g"
+        var purchaseDate by remember(target.id) { mutableStateOf(target.purchaseDate) }
+        var roastDate by remember(target.id) { mutableStateOf(target.roastDate) }
+        var totalText by remember(target.id) {
+            mutableStateOf(
+                if (target.totalGrams > 0f) {
+                    CoffeeBeanUtils.formatAmount(CoffeeBeanUtils.fromGrams(target.totalGrams, unit))
+                } else ""
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissNewBag() },
+            title = { Text("新的一袋信息") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "填写新一袋的购买时间、烘焙时间和总克数，确认后已用量归零、剩余量重置为新总量。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BeanDateField(
+                        label = "购买时间",
+                        millis = purchaseDate,
+                        onChange = { purchaseDate = it }
+                    )
+                    BeanDateField(
+                        label = "烘焙时间",
+                        millis = roastDate,
+                        onChange = { roastDate = it }
+                    )
+                    OutlinedTextField(
+                        value = totalText,
+                        onValueChange = { totalText = it },
+                        label = { Text("新总克数（$unitLabel）") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmNewBag(purchaseDate, roastDate, totalText) }) {
+                    Text("确认")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissNewBag() }) { Text("取消") }
             }
         )
     }
@@ -403,6 +520,55 @@ private fun BeanCard(
             }
         }
     }
+}
+
+@Composable
+private fun BeanDateField(
+    label: String,
+    millis: Long,
+    onChange: (Long) -> Unit
+) {
+    val context = LocalContext.current
+    val formatted = if (millis > 0L) {
+        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(millis))
+    } else {
+        "未选择"
+    }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = formatted,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label, fontSize = 12.sp) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            trailingIcon = {
+                IconButton(onClick = { openBeanDatePicker(context, millis, onChange) }) {
+                    Icon(Icons.Default.DateRange, contentDescription = "选择日期")
+                }
+            }
+        )
+        if (millis > 0L) {
+            TextButton(onClick = { onChange(0L) }) { Text("清除", fontSize = 12.sp) }
+        }
+    }
+}
+
+private fun openBeanDatePicker(context: android.content.Context, current: Long, onChange: (Long) -> Unit) {
+    val cal = Calendar.getInstance().apply { if (current > 0L) timeInMillis = current }
+    DatePickerDialog(
+        context,
+        { _, year, month, day ->
+            val picked = Calendar.getInstance().apply {
+                set(year, month, day, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            onChange(picked.timeInMillis)
+        },
+        cal.get(Calendar.YEAR),
+        cal.get(Calendar.MONTH),
+        cal.get(Calendar.DAY_OF_MONTH)
+    ).show()
 }
 
 private fun roastFreshnessText(roastDate: Long): String {
