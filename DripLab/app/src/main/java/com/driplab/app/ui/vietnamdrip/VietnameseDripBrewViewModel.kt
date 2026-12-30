@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -97,6 +98,8 @@ class VietnameseDripBrewViewModel @Inject constructor(
     private var announcedMin = false
     private var announcedMax = false
 
+    private val beanPrep = BrewBeanPrep(coffeeBeanDao)
+
     init {
         observeRecipes()
         observeSessionSelection()
@@ -146,13 +149,11 @@ class VietnameseDripBrewViewModel @Inject constructor(
 
     private fun observeResetSignal() {
         viewModelScope.launch {
-            activeMethodSession.resetSignal.collect { signal ->
+            activeMethodSession.resetSignal.drop(1).collect { signal ->
                 if (signal > 0) resetInternal()
             }
         }
     }
-
-    private val beanPrep = BrewBeanPrep(coffeeBeanDao)
 
     private fun observeBeans() {
         viewModelScope.launch {
