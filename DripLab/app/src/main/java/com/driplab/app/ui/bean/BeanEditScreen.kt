@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -104,6 +105,36 @@ fun BeanEditScreen(
         if (state.saved) onBack()
     }
 
+    state.pendingImport?.let { pending ->
+        val conflict = pending.conflict
+        if (conflict != null) {
+            val name = listOf(pending.entity.brand, pending.entity.species)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissImport() },
+                title = { Text("发现相同咖啡豆") },
+                text = {
+                    Text(
+                        "豆仓中已有「${name.ifBlank { "未命名咖啡豆" }}」相同的记录。" +
+                            "选择「覆盖」将替换原记录，选择「新增」会保留原记录并另存一条。"
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.confirmImportOverwrite() }) {
+                        Text("覆盖", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { viewModel.confirmImportAsNew() }) { Text("新增") }
+                        TextButton(onClick = { viewModel.dismissImport() }) { Text("取消") }
+                    }
+                }
+            )
+        }
+    }
+
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -117,6 +148,12 @@ fun BeanEditScreen(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
         viewModel.importPhotos(uris)
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importHtml(uri)
     }
 
     fun launchCamera() {
@@ -153,6 +190,13 @@ fun BeanEditScreen(
                     }
                 },
                 actions = {
+                    if (state.beanId <= 0) {
+                        TextButton(onClick = {
+                            importLauncher.launch(arrayOf("*/*"))
+                        }) {
+                            Text("一键导入", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     TextButton(onClick = { viewModel.save() }) {
                         Text("保存", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                     }

@@ -1,6 +1,7 @@
 package com.driplab.app.ui.bean
 
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,11 +46,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.driplab.app.core.bean.BeanShareUtils
 import com.driplab.app.core.bean.CoffeeBeanUtils
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.ui.components.NotePhotoViewerDialog
@@ -65,6 +69,7 @@ fun BeanDetailDialog(
     onEdit: () -> Unit
 ) {
     var viewerIndex by remember(bean.id) { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
     val photoPaths = remember(bean.photoPaths) { CoffeeBeanUtils.parsePhotoPaths(bean.photoPaths) }
     val flavors = remember(bean.flavors) { CoffeeBeanUtils.parseFlavors(bean.flavors) }
     val suggestions = remember(bean.brewSuggestions) { CoffeeBeanUtils.parseSuggestions(bean.brewSuggestions) }
@@ -100,6 +105,17 @@ fun BeanDetailDialog(
                         }
                     },
                     actions = {
+                        IconButton(onClick = {
+                            if (!BeanShareUtils.shareBean(context, bean)) {
+                                Toast.makeText(context, "分享失败，请重试", Toast.LENGTH_SHORT).show()
+                            }
+                        }) {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = "分享咖啡豆",
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                         TextButton(onClick = onEdit) {
                             Text("编辑", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                         }

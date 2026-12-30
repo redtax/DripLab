@@ -20,6 +20,9 @@ interface CoffeeBeanDao {
     @Query("SELECT DISTINCT roaster FROM coffee_beans WHERE brand = :brand AND roaster != ''")
     suspend fun getRoastersByBrand(brand: String): List<String>
 
+    @Query("SELECT * FROM coffee_beans WHERE brand = :brand AND species = :species ORDER BY id DESC LIMIT 1")
+    suspend fun findDuplicate(brand: String, species: String): CoffeeBeanEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(bean: CoffeeBeanEntity): Long
 
