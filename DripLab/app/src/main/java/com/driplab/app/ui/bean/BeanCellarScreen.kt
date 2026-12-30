@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.driplab.app.core.bean.BeanShareUtils
 import com.driplab.app.core.bean.CoffeeBeanUtils
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.driplab.app.core.database.entity.OptionLibraryEntity
@@ -202,6 +204,11 @@ fun BeanCellarScreen(
                             bean = bean,
                             onClick = { detailBean = bean },
                             onEdit = { onEditBean(bean.id) },
+                            onShare = {
+                                if (!BeanShareUtils.shareBean(context, bean)) {
+                                    Toast.makeText(context, "分享失败，请重试", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             onToggleArchive = { viewModel.toggleArchive(bean) },
                             onDelete = { viewModel.requestDelete(bean) }
                         )
@@ -255,6 +262,7 @@ private fun BeanCard(
     bean: CoffeeBeanEntity,
     onClick: () -> Unit,
     onEdit: () -> Unit,
+    onShare: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -319,6 +327,17 @@ private fun BeanCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = "分享咖啡豆",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 IconButton(
                     onClick = onEdit,

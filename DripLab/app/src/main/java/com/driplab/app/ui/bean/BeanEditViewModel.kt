@@ -2,8 +2,10 @@ package com.driplab.app.ui.bean
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.driplab.app.core.bean.BeanShareUtils
 import com.driplab.app.core.bean.CoffeeBeanUtils
 import com.driplab.app.core.database.dao.BeanAssociationDao
 import com.driplab.app.core.database.dao.CoffeeBeanDao
@@ -57,7 +59,13 @@ data class BeanEditUiState(
     val archived: Boolean = false,
     val library: Map<String, List<OptionLibraryEntity>> = emptyMap(),
     val saved: Boolean = false,
-    val toast: String? = null
+    val toast: String? = null,
+    val pendingImport: PendingImport? = null
+)
+
+data class PendingImport(
+    val entity: CoffeeBeanEntity,
+    val conflict: CoffeeBeanEntity? = null
 )
 
 const val DEFAULT_STANDARD_CODE = "NY/T605"
@@ -533,13 +541,161 @@ class BeanEditViewModel @Inject constructor(
         }
     }
 
+    fun importHtml(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val html = BeanShareUtils.readHtml(appContext, uri) ?: return@withContext null
+                val payload = BeanShareUtils.parsePayload(html) ?: return@withContext null
+                val now = System.currentTimeMillis()
+                val dir = File(appContext.filesDir, "brew_photos").apply { mkdirs() }
+                val savedPaths = mutableListOf<String>()
+                payload.photos.take(CoffeeBeanUtils.MAX_PHOTOS).forEachIndexed { index, base64 ->
+                    runCatching {
+                        val bytes = Base64.decode(base64, Base64.DEFAULT)
+                        val file = File(dir, "bean_import_${now}_$index.jpg")
+                        file.writeBytes(bytes)
+                        savedPaths.add(file.absolutePath)
+                    }
+                }
+                val entity = CoffeeBeanEntity(
+                    brand = payload.brand.trim(),
+                    variety = payload.variety.trim(),
+                    species = payload.species.trim(),
+                    roastLevel = payload.roastLevel.trim(),
+                    processMethod = payload.processMethod.trim(),
+                    flavors = payload.flavors,
+                    purchaseDate = payload.purchaseDate,
+                    roastDate = payload.roastDate,
+                    shelfLife = payload.shelfLife.trim(),
+                    standardCode = payload.standardCode.trim(),
+                    licenseNumber = payload.licenseNumber.trim(),
+                    producer = payload.producer.trim(),
+                    producerAddress = payload.producerAddress.trim(),
+                    region = payload.region.trim(),
+                    origin = payload.origin.trim(),
+                    processingStation = payload.processingStation.trim(),
+                    roaster = payload.roaster.trim(),
+                    totalGrams = payload.totalGrams,
+                    usedGrams = payload.usedGrams,
+                    remainingGrams = payload.remainingGrams,
+                    displayUnit = payload.displayUnit.ifBlank { CoffeeBeanUtils.UNIT_GRAM },
+                    storageLocation = payload.storageLocation.trim(),
+                    brewSuggestions = payload.brewSuggestions,
+                    note = payload.note.trim(),
+                    photoPaths = CoffeeBeanUtils.encodePhotoPaths(savedPaths),
+                    archived = false,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                val conflict = if (entity.brand.isNotBlank() || entity.species.isNotBlank()) {
+                    coffeeBeanDao.findDuplicate(entity.brand, entity.species)
+                } else null
+                PendingImport(entity = entity, conflict = conflict)
+            }
+            if (result == null) {
+                _uiState.value = _uiState.value.copy(toast = "导入失败：无法解析该分享文件")
+            } else {
+                _uiState.value = _uiState.value.copy(pendingImport = result)
+                if (result.conflict == null) confirmImportAsNew()
+            }
+        }
+    }
+
+    fun confirmImportOverwrite() {
+        val pending = _uiState.value.pendingImport ?: return
+        val conflict = pending.conflict ?: return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val merged = pending.entity.copy(
+                id = conflict.id,
+                createdAt = if (conflict.createdAt > 0L) conflict.createdAt else now,
+                updatedAt = now,
+                archived = false
+            )
+            coffeeBeanDao.update(merged)
+            val newPaths = CoffeeBeanUtils.parsePhotoPaths(merged.photoPaths)
+            CoffeeBeanUtils.parsePhotoPaths(conflict.photoPaths).forEach { path ->
+                if (!newPaths.contains(path)) runCatching { File(path).delete() }
+            }
+            learnEntity(merged)
+            saveAssociation(merged)
+            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已导入并覆盖原记录")
+        }
+    }
+
+    fun confirmImportAsNew() {
+        val pending = _uiState.value.pendingImport ?: return
+        viewModelScope.launch {
+            coffeeBeanDao.insert(pending.entity)
+            learnEntity(pending.entity)
+            saveAssociation(pending.entity)
+            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已导入到豆仓")
+        }
+    }
+
+    fun dismissImport() {
+        val pending = _uiState.value.pendingImport ?: return
+        CoffeeBeanUtils.parsePhotoPaths(pending.entity.photoPaths).forEach { path ->
+            runCatching { File(path).delete() }
+        }
+        _uiState.value = _uiState.value.copy(pendingImport = null)
+    }
+
+    private suspend fun learnEntity(entity: CoffeeBeanEntity) {
+        val now = System.currentTimeMillis()
+        val pairs = mutableListOf<Pair<String, String>>()
+        fun add(category: String, value: String) {
+            val v = value.trim()
+            if (v.isNotEmpty()) pairs.add(category to v)
+        }
+        add(BeanLibraryCategory.BRAND, entity.brand)
+        add(BeanLibraryCategory.VARIETY, entity.variety)
+        add(BeanLibraryCategory.SPECIES, entity.species)
+        add(BeanLibraryCategory.ROAST, entity.roastLevel)
+        add(BeanLibraryCategory.PROCESS, entity.processMethod)
+        add(BeanLibraryCategory.ROASTER, entity.roaster)
+        add(BeanLibraryCategory.LICENSE, entity.licenseNumber)
+        add(BeanLibraryCategory.STANDARD_CODE, entity.standardCode)
+        add(BeanLibraryCategory.PRODUCER, entity.producer)
+        add(BeanLibraryCategory.PRODUCER_ADDRESS, entity.producerAddress)
+        add(BeanLibraryCategory.REGION, entity.region)
+        add(BeanLibraryCategory.ORIGIN, entity.origin)
+        add(BeanLibraryCategory.PROCESSING_STATION, entity.processingStation)
+        add(BeanLibraryCategory.STORAGE, entity.storageLocation)
+        CoffeeBeanUtils.parseFlavors(entity.flavors).forEach { add(BeanLibraryCategory.FLAVOR, it) }
+        pairs.forEach { (category, value) ->
+            optionLibraryDao.insertIgnore(
+                OptionLibraryEntity(
+                    category = category,
+                    value = value,
+                    isPreset = false,
+                    createdAt = now
+                )
+            )
+        }
+    }
+
     /** 每次保存把品牌/生产商/地址/产区/产地的非空组合作为一条新关联记录，不替换原有记录 */
     private suspend fun saveAssociation(state: BeanEditUiState) {
-        val brand = state.brand.trim()
-        val producer = state.producer.trim()
-        val address = state.producerAddress.trim()
-        val region = state.region.trim()
-        val origin = state.origin.trim()
+        saveAssociation(state.brand, state.producer, state.producerAddress, state.region, state.origin)
+    }
+
+    private suspend fun saveAssociation(bean: CoffeeBeanEntity) {
+        saveAssociation(bean.brand, bean.producer, bean.producerAddress, bean.region, bean.origin)
+    }
+
+    private suspend fun saveAssociation(
+        brandRaw: String,
+        producerRaw: String,
+        addressRaw: String,
+        regionRaw: String,
+        originRaw: String
+    ) {
+        val brand = brandRaw.trim()
+        val producer = producerRaw.trim()
+        val address = addressRaw.trim()
+        val region = regionRaw.trim()
+        val origin = originRaw.trim()
         if (brand.isEmpty() && producer.isEmpty() && address.isEmpty() && region.isEmpty() && origin.isEmpty()) return
         val exists = associations.any { record ->
             record.brand.equals(brand, ignoreCase = true) &&
