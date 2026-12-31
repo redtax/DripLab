@@ -75,8 +75,14 @@ fun tenDayLabel(period: Int): String = when (period) {
 private fun calendarOf(timeMillis: Long): Calendar =
     Calendar.getInstance().apply { timeInMillis = timeMillis }
 
-private fun tenDayOf(timeMillis: Long): Int =
-    ((calendarOf(timeMillis).get(Calendar.DAY_OF_MONTH) - 1) / 10) + 1
+private fun tenDayOf(timeMillis: Long): Int {
+    val day = calendarOf(timeMillis).get(Calendar.DAY_OF_MONTH)
+    return when {
+        day <= 10 -> 1
+        day <= 20 -> 2
+        else -> 3
+    }
+}
 
 fun defaultExpandedKeys(now: Long, entries: List<TimelineEntry> = emptyList()): Set<String> {
     val anchor = entries.maxByOrNull { it.brewDate }?.brewDate ?: now
