@@ -78,6 +78,7 @@ data class PourOverUiState(
     val warmupRemaining: Int = 0,
     val completionHandled: Boolean = false,
     val showPhotoPrompt: Boolean = false,
+    val showSaveConfirm: Boolean = false,
     val showPhotoConfirm: Boolean = false,
     val pendingPhotoPath: String? = null
 )
@@ -800,6 +801,56 @@ class PourOverViewModel @Inject constructor(
     }
 
     fun stopBrewing() {
+        val state = _uiState.value
+        val started = state.warmupRemaining == 0 &&
+            state.brewStartTime != 0L &&
+            state.brewState.currentPhase != BrewPhase.IDLE
+        if (!started || state.brewState.isComplete || state.completionHandled) {
+            resetBrewing()
+            return
+        }
+        val isLastStep = state.brewState.steps.isNotEmpty() &&
+            state.brewState.currentStepIndex == state.brewState.steps.lastIndex
+        if (isLastStep) {
+            finishAndSave()
+        } else {
+            _uiState.value = state.copy(showSaveConfirm = true)
+        }
+    }
+
+    fun confirmSaveAndFinish() {
+        finishAndSave()
+    }
+
+    fun dismissSaveConfirm() {
+        _uiState.value = _uiState.value.copy(showSaveConfirm = false)
+    }
+
+    fun discardAndStop() {
+        resetBrewing()
+    }
+
+    private fun finishAndSave() {
+        warmupJob?.cancel()
+        warmupJob = null
+        brewTimer.finishManually()
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            brewState = current.brewState.copy(
+                currentPhase = BrewPhase.COMPLETE,
+                isRunning = false,
+                isPaused = false,
+                isComplete = true,
+                stepRemainingSeconds = 0
+            ),
+            completionHandled = true,
+            showPhotoPrompt = true,
+            showSaveConfirm = false
+        )
+        saveBrewNote()
+    }
+
+    private fun resetBrewing() {
         warmupJob?.cancel()
         warmupJob = null
         brewTimer.stop()
@@ -820,6 +871,7 @@ class PourOverViewModel @Inject constructor(
             voicePrompt = "",
             prepPrompt = "",
             showPhotoPrompt = false,
+            showSaveConfirm = false,
             showPhotoConfirm = false,
             pendingPhotoPath = null
         )

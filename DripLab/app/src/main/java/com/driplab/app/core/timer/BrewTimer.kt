@@ -98,6 +98,22 @@ class BrewTimer {
         _brewState.value = BrewState()
     }
 
+    /** 手动结束：保留已计时的 elapsed 与步骤信息，直接标记为完成 */
+    fun finishManually() {
+        phaseTimer?.cancel()
+        elapsedTimer?.cancel()
+        elapsedRunning = false
+        val state = _brewState.value
+        if (state.isComplete) return
+        _brewState.value = state.copy(
+            currentPhase = BrewPhase.COMPLETE,
+            isRunning = false,
+            isPaused = false,
+            isComplete = true,
+            stepRemainingSeconds = 0
+        )
+    }
+
     fun skipToNextStep() {
         phaseTimer?.cancel()
         advanceToNextStep()
