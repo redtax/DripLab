@@ -205,6 +205,23 @@ fun PourOverScreen(viewModel: PourOverViewModel = hiltViewModel()) {
         )
     }
 
+    if (state.showSaveConfirm) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissSaveConfirm() },
+            title = { Text("结束本次冲煮") },
+            text = { Text("当前不在最后阶段，是否保存本次冲煮记录？") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmSaveAndFinish() }) { Text("保存记录") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { viewModel.discardAndStop() }) { Text("不保存") }
+                    TextButton(onClick = { viewModel.dismissSaveConfirm() }) { Text("取消") }
+                }
+            }
+        )
+    }
+
     if (state.showPhotoPrompt) {
         AlertDialog(
             onDismissRequest = { viewModel.skipPhoto() },
