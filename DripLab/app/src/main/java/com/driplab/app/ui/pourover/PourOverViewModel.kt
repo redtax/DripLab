@@ -33,6 +33,7 @@ import com.driplab.app.domain.model.Recipe
 import com.driplab.app.domain.model.RecipeStep
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +75,7 @@ data class PourOverUiState(
     val showBeanPicker: Boolean = false,
     val selectedBean: CoffeeBeanEntity? = null,
     val prepDone: Boolean = false,
+    val warmupRemaining: Int = 0,
     val completionHandled: Boolean = false,
     val showPhotoPrompt: Boolean = false,
     val showPhotoConfirm: Boolean = false,
@@ -104,6 +106,7 @@ class PourOverViewModel @Inject constructor(
     private var dingSoundId: Int = 0
 
     private val beanPrep = BrewBeanPrep(coffeeBeanDao)
+    private var warmupJob: Job? = null
 
     init {
         loadRecipesAndAutoSelect()
@@ -687,14 +690,48 @@ class PourOverViewModel @Inject constructor(
     }
 
     fun startBrewing() {
-        if (!_uiState.value.prepDone) {
-            _uiState.value = _uiState.value.copy(prepToastMessage = "请先点击准备并选择咖啡豆")
+        val state = _uiState.value
+        if (!state.prepDone) {
+            _uiState.value = state.copy(prepToastMessage = "请先点击准备并选择咖啡豆")
             return
         }
-        beanPrep.markStarted()
+        if (state.warmupRemaining > 0 || state.brewState.isRunning || state.brewState.isPaused) return
         if (!isTtsReady) {
             initTts()
         }
+        deletePendingPhotoFile()
+        savedNote = null
+        warmupJob?.cancel()
+        _uiState.value = state.copy(
+            warmupRemaining = WARMUP_SECONDS,
+            prepPrompt = "",
+            voicePrompt = WARMUP_PROMPT,
+            brewStartTime = 0L,
+            brewEndTime = 0L,
+            brewState = BrewState(),
+            noteAutoSaved = false,
+            completionHandled = false,
+            showPhotoPrompt = false,
+            showPhotoConfirm = false,
+            pendingPhotoPath = null
+        )
+        activeMethodSession.setBrewInProgress(true)
+        speak(WARMUP_PROMPT)
+        warmupJob = viewModelScope.launch {
+            for (remaining in WARMUP_SECONDS downTo 1) {
+                _uiState.value = _uiState.value.copy(warmupRemaining = remaining)
+                if (remaining <= 3) playTickSound(remaining)
+                delay(1000)
+            }
+            if (_uiState.value.warmupRemaining <= 0) return@launch
+            playDingSound()
+            _uiState.value = _uiState.value.copy(warmupRemaining = 0)
+            beginBrewAfterWarmup()
+        }
+    }
+
+    private fun beginBrewAfterWarmup() {
+        beanPrep.markStarted()
         val state = _uiState.value
         val selected = state.selectedRecipe
         val recipe = if (selected != null) {
@@ -703,16 +740,11 @@ class PourOverViewModel @Inject constructor(
             createDefaultRecipe(state)
         }
         val startTime = System.currentTimeMillis()
-        deletePendingPhotoFile()
-        savedNote = null
         _uiState.value = _uiState.value.copy(
             brewStartTime = startTime,
             noteAutoSaved = false,
             prepPrompt = "",
-            completionHandled = false,
-            showPhotoPrompt = false,
-            showPhotoConfirm = false,
-            pendingPhotoPath = null
+            completionHandled = false
         )
         brewTimer.loadRecipe(recipe)
         brewTimer.start()
@@ -758,14 +790,18 @@ class PourOverViewModel @Inject constructor(
     }
 
     fun pauseBrewing() {
+        if (_uiState.value.warmupRemaining > 0) return
         brewTimer.pause()
     }
 
     fun resumeBrewing() {
+        if (_uiState.value.warmupRemaining > 0) return
         brewTimer.resume()
     }
 
     fun stopBrewing() {
+        warmupJob?.cancel()
+        warmupJob = null
         brewTimer.stop()
         deletePendingPhotoFile()
         savedNote = null
@@ -780,6 +816,8 @@ class PourOverViewModel @Inject constructor(
         }
         _uiState.value = _uiState.value.copy(
             brewState = BrewState(),
+            warmupRemaining = 0,
+            voicePrompt = "",
             prepPrompt = "",
             showPhotoPrompt = false,
             showPhotoConfirm = false,
@@ -788,6 +826,7 @@ class PourOverViewModel @Inject constructor(
     }
 
     fun advanceToNextStep() {
+        if (_uiState.value.warmupRemaining > 0) return
         brewTimer.skipToNextStep()
     }
 
@@ -936,6 +975,8 @@ class PourOverViewModel @Inject constructor(
 
     companion object {
         private const val TAG = "DripLab"
+        private const val WARMUP_SECONDS = 5
+        private const val WARMUP_PROMPT = "检查并倒掉热壶底水"
         private const val PREFS_NAME = "driplab_prefs"
         private const val KEY_LAST_RECIPE_ID = "last_recipe_id"
         private const val KEY_TTS_ENGINE = "tts_engine"
