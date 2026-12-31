@@ -148,6 +148,9 @@ object BeanShareUtils {
             .row .k{width:120px;color:#7a6c5c;}
             .row .v{flex:1;}
             .chip{display:inline-block;background:#f1e7d8;border-radius:10px;padding:4px 10px;margin:0 6px 6px 0;font-size:13px;}
+            .sugg{display:flex;gap:8px;background:#faf5ec;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px;line-height:1.6;}
+            .sugg:last-child{margin-bottom:0;}
+            .sugg .idx{color:#8a5a2b;font-weight:700;flex-shrink:0;}
             .note{white-space:pre-wrap;font-size:14px;line-height:1.6;}
             .photo{width:100%;border-radius:14px;margin-bottom:10px;display:block;}
             .foot{text-align:center;color:#9a8c7c;font-size:12px;padding:12px 0 24px;}
@@ -167,17 +170,15 @@ object BeanShareUtils {
             """.trimIndent()
         )
         if (basicRows.isNotEmpty()) html.append(section("基本信息", rowsHtml(basicRows)))
-        val storageHtml = buildString {
-            append(rowsHtml(storageRows))
-            if (suggestions.isNotEmpty()) {
-                append("<div class=\"row\"><div class=\"k\">建议冲煮方案</div><div class=\"v\">")
+        if (storageRows.isNotEmpty()) html.append(section("存放信息", rowsHtml(storageRows)))
+        if (suggestions.isNotEmpty()) {
+            val suggHtml = buildString {
                 suggestions.forEachIndexed { i, s ->
-                    append("<div>${i + 1}. ${escapeHtml(s)}</div>")
+                    append("<div class=\"sugg\"><span class=\"idx\">${i + 1}.</span><span>${escapeHtml(s)}</span></div>")
                 }
-                append("</div></div>")
             }
+            html.append(section("建议冲煮方案", suggHtml))
         }
-        if (storageHtml.isNotBlank()) html.append(section("库存与存放", storageHtml))
         if (flavors.isNotEmpty()) {
             val chips = flavors.joinToString("") { "<span class=\"chip\">${escapeHtml(it)}</span>" }
             html.append(section("风味描述", chips))
