@@ -65,7 +65,8 @@ data class BeanEditUiState(
 
 data class PendingImport(
     val entity: CoffeeBeanEntity,
-    val conflict: CoffeeBeanEntity? = null
+    val conflict: CoffeeBeanEntity? = null,
+    val photoFailed: Int = 0
 )
 
 const val DEFAULT_STANDARD_CODE = "NY/T605"
@@ -544,8 +545,7 @@ class BeanEditViewModel @Inject constructor(
     fun importHtml(uri: Uri) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val html = BeanShareUtils.readHtml(appContext, uri) ?: return@withContext null
-                val payload = BeanShareUtils.parsePayload(html) ?: return@withContext null
+                val payload = BeanShareUtils.readPayload(appContext, uri) ?: return@withContext null
                 val now = System.currentTimeMillis()
                 val dir = File(appContext.filesDir, "brew_photos").apply { mkdirs() }
                 val savedPaths = mutableListOf<String>()
@@ -590,10 +590,11 @@ class BeanEditViewModel @Inject constructor(
                 val conflict = if (entity.brand.isNotBlank() || entity.species.isNotBlank()) {
                     coffeeBeanDao.findDuplicate(entity.brand, entity.species)
                 } else null
-                PendingImport(entity = entity, conflict = conflict)
+                val photoFailed = (payload.photos.size - savedPaths.size).coerceAtLeast(0)
+                PendingImport(entity = entity, conflict = conflict, photoFailed = photoFailed)
             }
             if (result == null) {
-                _uiState.value = _uiState.value.copy(toast = "导入失败：无法解析该分享文件")
+                _uiState.value = _uiState.value.copy(toast = "导入失败：无法识别该分享文件或内容为空")
             } else {
                 _uiState.value = _uiState.value.copy(pendingImport = result)
                 if (result.conflict == null) confirmImportAsNew()
@@ -619,7 +620,11 @@ class BeanEditViewModel @Inject constructor(
             coffeeBeanDao.insert(entity)
             learnEntity(entity)
             saveAssociation(entity)
-            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已添加新的豆种信息")
+            _uiState.value = _uiState.value.copy(
+                pendingImport = null,
+                saved = true,
+                toast = importSavedToast("已添加新的豆种信息", pending.photoFailed)
+            )
         }
     }
 
@@ -649,7 +654,11 @@ class BeanEditViewModel @Inject constructor(
                     if (!photoPaths.contains(path)) runCatching { File(path).delete() }
                 }
             }
-            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已更新原有豆种")
+            _uiState.value = _uiState.value.copy(
+                pendingImport = null,
+                saved = true,
+                toast = importSavedToast("已更新原有豆种", pending?.photoFailed ?: 0)
+            )
         }
     }
 
@@ -659,9 +668,16 @@ class BeanEditViewModel @Inject constructor(
             coffeeBeanDao.insert(pending.entity)
             learnEntity(pending.entity)
             saveAssociation(pending.entity)
-            _uiState.value = _uiState.value.copy(pendingImport = null, saved = true, toast = "已添加豆种信息到已喝完豆仓")
+            _uiState.value = _uiState.value.copy(
+                pendingImport = null,
+                saved = true,
+                toast = importSavedToast("已添加豆种信息到已喝完豆仓", pending.photoFailed)
+            )
         }
     }
+
+    private fun importSavedToast(base: String, photoFailed: Int): String =
+        if (photoFailed > 0) "$base（${photoFailed} 张照片解析失败，已跳过）" else base
 
     fun dismissImport() {
         val pending = _uiState.value.pendingImport ?: return

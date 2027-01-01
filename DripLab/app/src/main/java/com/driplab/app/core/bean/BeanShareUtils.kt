@@ -7,7 +7,11 @@ import android.util.Base64
 import androidx.core.content.FileProvider
 import com.driplab.app.core.database.entity.CoffeeBeanEntity
 import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.File
+import java.io.Reader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,6 +48,8 @@ data class BeanSharePayload(
 object BeanShareUtils {
 
     private const val DATA_ID = "bean-share-data"
+    private const val SCRIPT_END = "</script>"
+    private const val MAX_HTML_CHARS = 64L * 1024 * 1024
     private val DATA_REGEX = Regex("(?s)<script[^>]*id=\"$DATA_ID\"[^>]*>(.*?)</script>")
 
     fun buildPayload(bean: CoffeeBeanEntity): BeanSharePayload {
@@ -256,9 +262,7 @@ object BeanShareUtils {
 
     fun parsePayload(html: String): BeanSharePayload? {
         val match = DATA_REGEX.find(html) ?: return null
-        return runCatching {
-            Gson().fromJson(match.groupValues[1], BeanSharePayload::class.java)
-        }.getOrNull()
+        return parsePayloadFromJson(match.groupValues[1].trim())
     }
 
     fun readHtml(context: Context, uri: Uri): String? =
@@ -267,4 +271,213 @@ object BeanShareUtils {
                 input.bufferedReader(Charsets.UTF_8).readText()
             }
         }.getOrNull()
+
+    /** 流式读取分享文件，只提取数据块并解析，避免整份 HTML 常驻内存 */
+    fun readPayload(context: Context, uri: Uri): BeanSharePayload? =
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                input.bufferedReader(Charsets.UTF_8).use { reader -> extractPayload(reader) }
+            }
+        }.getOrNull()
+
+    private fun extractPayload(reader: Reader): BeanSharePayload? {
+        val buf = CharArray(16 * 1024)
+        var phase = 0 // 0 找数据块标记；1 等开始标签的 '>'；2 收集 JSON 直到 </script>
+        val tail = StringBuilder()
+        val json = StringBuilder()
+        var total = 0L
+        while (true) {
+            val n = reader.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > MAX_HTML_CHARS) return null
+            for (i in 0 until n) {
+                val c = buf[i]
+                when (phase) {
+                    0 -> {
+                        tail.append(c)
+                        if (tail.length > DATA_ID.length) tail.deleteCharAt(0)
+                        if (tail.length == DATA_ID.length && tail.toString() == DATA_ID) {
+                            phase = 1
+                            tail.setLength(0)
+                        }
+                    }
+                    1 -> if (c == '>') {
+                        phase = 2
+                        tail.setLength(0)
+                    }
+                    2 -> {
+                        json.append(c)
+                        tail.append(c)
+                        if (tail.length > SCRIPT_END.length) tail.deleteCharAt(0)
+                        if (tail.length == SCRIPT_END.length && tail.toString() == SCRIPT_END) {
+                            val text = json.substring(0, json.length - SCRIPT_END.length).trim()
+                            return parsePayloadFromJson(text)
+                        }
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun parsePayloadFromJson(jsonText: String): BeanSharePayload? {
+        if (jsonText.isBlank()) return null
+        return runCatching {
+            val root = JsonParser.parseString(jsonText)
+            if (!root.isJsonObject) return null
+            val obj = root.asJsonObject
+            val unit = obj.str("displayUnit", "v")
+            val payload = BeanSharePayload(
+                version = obj.long("version", "a", 1L).toInt(),
+                brand = obj.str("brand", "b"),
+                variety = obj.str("variety", "c"),
+                species = obj.str("species", "d"),
+                roastLevel = obj.str("roastLevel", "e"),
+                processMethod = obj.str("processMethod", "f"),
+                flavors = normalizeFlavors(obj.pick("flavors", "g")),
+                purchaseDate = obj.time("purchaseDate", "h"),
+                roastDate = obj.time("roastDate", "i"),
+                shelfLife = obj.str("shelfLife", "j"),
+                standardCode = obj.str("standardCode", "k"),
+                licenseNumber = obj.str("licenseNumber", "l"),
+                producer = obj.str("producer", "m"),
+                producerAddress = obj.str("producerAddress", "n"),
+                region = obj.str("region", "o"),
+                origin = obj.str("origin", "p"),
+                processingStation = obj.str("processingStation", "q"),
+                roaster = obj.str("roaster", "r"),
+                totalGrams = obj.float("totalGrams", "s", 0f),
+                usedGrams = obj.float("usedGrams", "t", 0f),
+                remainingGrams = obj.float("remainingGrams", "u", 0f),
+                displayUnit = if (unit == CoffeeBeanUtils.UNIT_OUNCE) unit else CoffeeBeanUtils.UNIT_GRAM,
+                storageLocation = obj.str("storageLocation", "w"),
+                brewSuggestions = normalizeSuggestions(obj.pick("brewSuggestions", "x")),
+                note = obj.str("note", "y"),
+                photos = obj.stringList(obj.pick("photos", "z")).take(CoffeeBeanUtils.MAX_PHOTOS)
+            )
+            if (payload.hasContent()) payload else null
+        }.getOrNull()
+    }
+
+    private fun JsonObject.pick(primary: String, fallback: String): JsonElement? {
+        val p = get(primary)
+        if (p != null && !p.isJsonNull) return p
+        val f = get(fallback)
+        if (f != null && !f.isJsonNull) return f
+        return null
+    }
+
+    private fun JsonObject.str(primary: String, fallback: String): String {
+        val el = pick(primary, fallback) ?: return ""
+        return if (el.isJsonPrimitive) el.asString else ""
+    }
+
+    private fun JsonObject.long(primary: String, fallback: String, default: Long): Long {
+        val el = pick(primary, fallback) ?: return default
+        if (!el.isJsonPrimitive) return default
+        val p = el.asJsonPrimitive
+        return if (p.isNumber) {
+            runCatching { p.asLong }.getOrDefault(default)
+        } else {
+            val text = p.asString.trim()
+            text.toLongOrNull() ?: parseFlexibleTime(text) ?: default
+        }
+    }
+
+    private fun JsonObject.float(primary: String, fallback: String, default: Float): Float {
+        val el = pick(primary, fallback) ?: return default
+        if (!el.isJsonPrimitive) return default
+        val p = el.asJsonPrimitive
+        return if (p.isNumber) {
+            runCatching { p.asFloat }.getOrDefault(default)
+        } else {
+            p.asString.trim().toFloatOrNull() ?: default
+        }
+    }
+
+    private fun JsonObject.time(primary: String, fallback: String): Long {
+        val value = long(primary, fallback, 0L)
+        if (value <= 0L) return 0L
+        // 兼容秒级时间戳
+        return if (value < 100_000_000_000L) value * 1000L else value
+    }
+
+    private fun parseFlexibleTime(text: String): Long? {
+        if (text.isEmpty()) return null
+        val patterns = listOf("yyyy-MM-dd", "yyyy/MM/dd", "yyyy年M月d日", "yyyy-MM-dd'T'HH:mm:ss")
+        patterns.forEach { pattern ->
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.getDefault()).apply { isLenient = false }.parse(text)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return null
+    }
+
+    private fun JsonObject.stringList(el: JsonElement?): List<String> {
+        if (el == null || el.isJsonNull) return emptyList()
+        if (el.isJsonArray) {
+            return el.asJsonArray.mapNotNull { item ->
+                if (item != null && item.isJsonPrimitive) item.asString.trim().takeIf { it.isNotEmpty() } else null
+            }.distinct()
+        }
+        if (el.isJsonPrimitive) {
+            val s = el.asString.trim()
+            if (s.isEmpty()) return emptyList()
+            if (s.startsWith("[")) {
+                val parsed = runCatching {
+                    JsonParser.parseString(s).asJsonArray.mapNotNull { item ->
+                        if (item != null && item.isJsonPrimitive) item.asString.trim().takeIf { it.isNotEmpty() } else null
+                    }.distinct()
+                }.getOrNull()
+                if (parsed != null) return parsed
+            }
+            return listOf(s)
+        }
+        return emptyList()
+    }
+
+    private fun normalizeFlavors(el: JsonElement?): String {
+        if (el == null || el.isJsonNull) return ""
+        return when {
+            el.isJsonArray -> CoffeeBeanUtils.encodeFlavors(
+                el.asJsonArray.mapNotNull { if (it != null && it.isJsonPrimitive) it.asString else null }
+            )
+            el.isJsonPrimitive -> el.asString
+            else -> ""
+        }
+    }
+
+    private fun normalizeSuggestions(el: JsonElement?): String {
+        if (el == null || el.isJsonNull) return ""
+        if (el.isJsonArray) {
+            return CoffeeBeanUtils.encodeSuggestions(
+                el.asJsonArray.mapNotNull { if (it != null && it.isJsonPrimitive) it.asString else null }
+            )
+        }
+        if (!el.isJsonPrimitive) return ""
+        val raw = el.asString.trim()
+        if (raw.isEmpty()) return ""
+        val parsedArray = runCatching {
+            val parsed = JsonParser.parseString(raw)
+            if (parsed.isJsonArray) {
+                parsed.asJsonArray.mapNotNull { item ->
+                    if (item != null && item.isJsonPrimitive) item.asString else null
+                }
+            } else null
+        }.getOrNull()
+        if (parsedArray != null) return CoffeeBeanUtils.encodeSuggestions(parsedArray)
+        return CoffeeBeanUtils.encodeSuggestions(raw.split('\n'))
+    }
+
+    private fun BeanSharePayload.hasContent(): Boolean =
+        listOf(
+            brand, variety, species, roastLevel, processMethod, flavors, shelfLife, standardCode,
+            licenseNumber, producer, producerAddress, region, origin, processingStation, roaster,
+            storageLocation, brewSuggestions, note
+        ).any { it.isNotBlank() } ||
+            purchaseDate > 0L || roastDate > 0L ||
+            totalGrams > 0f || usedGrams > 0f || remainingGrams > 0f ||
+            photos.isNotEmpty()
 }
